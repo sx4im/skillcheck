@@ -1,27 +1,17 @@
-import { readdir, stat } from 'node:fs/promises';
+import { singleLine } from '../core/security/output.js';
+import { CancelledError } from '../errors.js';
+import { directoryHasMarkdown, isMarkdownFile, supportedSkillFilesText, validateSkillInput } from '../cli/input.js';
+import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import readline from 'node:readline';
+import { exitOnInterrupt } from './terminal.js';
 import { SYM, padDisplay, paint, truncateDisplay } from './theme.js';
 import { bannerLines, printBanner } from './banner.js';
 
-const CONVENTIONAL_SKILL_FILES = ['SKILL.md', 'AGENTS.md', 'CLAUDE.md', '.cursorrules'];
-const isMarkdownFile = (filePath: string): boolean => {
-  const base = path.basename(filePath);
-  if (base === '.cursorrules') {
-    return true;
-  }
-  const ext = path.extname(filePath).toLowerCase();
-  return ext === '.md' || ext === '.mdc';
-};
+export { validateSkillInput, directoryHasMarkdown, supportedSkillFilesText };
 
-export class CancelledError extends Error {
-  readonly exitCode = 130;
-  constructor(message = 'Cancelled.') {
-    super(message);
-    this.name = 'CancelledError';
-  }
-}
+export { CancelledError, exitOnInterrupt };
 
 export interface PickerEntry {
   label: string;
@@ -35,46 +25,6 @@ export interface Keypress {
   sequence?: string;
   name?: string;
   ctrl?: boolean;
-}
-
-export function supportedSkillFilesText(): string {
-  return `a Markdown (.md, .mdc) or .cursorrules file (e.g. ${CONVENTIONAL_SKILL_FILES.join(', ')}), or a folder containing one`;
-}
-
-export async function directoryHasMarkdown(dirPath: string): Promise<boolean> {
-  try {
-    const entries = await readdir(dirPath, { withFileTypes: true });
-    return entries.some((entry) => entry.isFile() && isMarkdownFile(entry.name));
-  } catch {
-    return false;
-  }
-}
-
-export async function validateSkillInput(inputPath: string): Promise<string> {
-  try {
-    const resolved = path.resolve(inputPath);
-    const stats = await stat(resolved);
-    if (stats.isDirectory()) {
-      if (await directoryHasMarkdown(resolved)) {
-        return inputPath;
-      }
-      throw new Error(`That folder has no supported skill file (.md, .mdc, .cursorrules). Skillcheck only checks Markdown (.md, .mdc) and .cursorrules files — open a folder that contains one, or pick a file directly.`);
-    }
-    if (stats.isFile()) {
-      if (isMarkdownFile(resolved)) {
-        return inputPath;
-      }
-      throw new Error(`Skillcheck only checks Markdown (.md, .mdc) and .cursorrules files. "${path.basename(resolved)}" is not a supported file.`);
-    }
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code === 'ENOENT') {
-      throw new Error(`This path does not exist. Please give me ${supportedSkillFilesText()}.`);
-    }
-    throw error;
-  }
-
-  throw new Error(`Please give me ${supportedSkillFilesText()}.`);
 }
 
 async function listPickerEntries(currentDir: string): Promise<PickerEntry[]> {
@@ -147,17 +97,6 @@ export function drawLines(lines: string[], painted: boolean): boolean {
   return true;
 }
 
-// Register Ctrl-C cleanup that exits with the conventional "user backed out"
-// code; returns an unregister for normal completion paths.
-export function exitOnInterrupt(cleanup: () => void): () => void {
-  const onInterrupt = () => {
-    cleanup();
-    process.exit(130);
-  };
-  process.once('SIGINT', onInterrupt);
-  return () => process.removeListener('SIGINT', onInterrupt);
-}
-
 const PICKER_WINDOW = 10;
 const PICKER_LABEL_WIDTH = 34;
 
@@ -182,7 +121,7 @@ function renderPicker(
   const runnableCount = entries.filter((entry) => entry.runnable).length;
   out.push(`  ${paint.accent('Step 1 of 2')}  ${paint.bold('Choose the skill file you want to check')}`);
   out.push(`  ${paint.dim('Pick any')} ${paint.ok('green .md file')}${paint.dim('. Open a')} ${paint.accent('blue folder')} ${paint.dim('to look inside it.')}`);
-  out.push(`  ${paint.dim('Folder:')} ${truncateDisplay(currentDir, 60)}  ${paint.dim(`${SYM.dot} ${runnableCount} markdown file${runnableCount === 1 ? '' : 's'} here`)}`);
+  out.push(`  ${paint.dim('Folder:')} ${truncateDisplay(singleLine(currentDir), 60)}  ${paint.dim(`${SYM.dot} ${runnableCount} markdown file${runnableCount === 1 ? '' : 's'} here`)}`);
 
   if (filterQuery) {
     out.push(`  ${paint.accent('Filter:')} ${paint.bold(filterQuery)} ${paint.dim('(type to refine, Backspace/Esc to clear)')}`);
@@ -202,7 +141,7 @@ function renderPicker(
     const realIndex = window.offset + index;
     const isSelected = realIndex === selected;
     const pointer = isSelected ? paint.accent(SYM.pointer) : ' ';
-    const rawLabel = truncateDisplay(entry.label, PICKER_LABEL_WIDTH);
+    const rawLabel = truncateDisplay(singleLine(entry.label), PICKER_LABEL_WIDTH);
     let label: string;
     if (isSelected) {
       label = paint.bold(rawLabel);
@@ -341,6 +280,6 @@ export async function selectSkillPath(startDir = process.cwd()): Promise<string>
 
   printBanner();
   const shown = path.relative(process.cwd(), chosen!) || chosen!;
-  console.log(`  ${paint.ok(SYM.tick)} ${paint.bold('Skill file')}  ${shown}\n`);
+  console.log(`  ${paint.ok(SYM.tick)} ${paint.bold('Skill file')}  ${singleLine(shown)}\n`);
   return chosen!;
 }

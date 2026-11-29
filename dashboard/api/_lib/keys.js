@@ -19,7 +19,14 @@ export function generateApiKey(live = true) {
  * @returns {string}
  */
 export function hashApiKey(key) {
+  // Only server-generated tokens with 192 random bits reach the index. Keep
+  // the digest stable so existing clients can continue using their keys.
   return createHash('sha256').update(`${key}.${TOKEN_PEPPER}`).digest('hex');
+}
+
+/** @param {string} key */
+export function apiKeyDigest(key) {
+  return /^chk_(?:live|test)_[A-Za-z0-9_-]{32}$/.test(key) ? hashApiKey(key) : '';
 }
 
 /**
@@ -27,6 +34,6 @@ export function hashApiKey(key) {
  * @returns {string}
  */
 export function maskApiKey(key) {
-  if (!key || key.length < 16) return key || '';
+  if (!key || key.length < 16) return '';
   return `${key.slice(0, 11)}…${key.slice(-4)}`;
 }
