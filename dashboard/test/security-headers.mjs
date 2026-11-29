@@ -13,7 +13,8 @@ const scripts = policy.split('; ').find(directive => directive.startsWith('scrip
 assert.doesNotMatch(scripts, /unsafe-inline|unsafe-eval/);
 assert.match(policy, /frame-ancestors 'none'/);
 for (const file of ['../index.html', '../app.html', '../sso-callback.html']) {
-  for (const [, body] of (await read(file)).matchAll(/<script(?: [^>]*)?>([\s\S]+?)<\/script>/g)) {
+  for (const [, body] of (await read(file)).matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)) {
+    if (!body.trim()) continue;
     const digest = createHash('sha256').update(body).digest('base64');
     assert.ok(scripts.includes(`'sha256-${digest}'`), `CSP authorizes the inline script in ${file}`);
   }

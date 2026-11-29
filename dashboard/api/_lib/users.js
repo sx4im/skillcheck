@@ -1,13 +1,13 @@
 // User records + run metering. The uid is the Clerk user id.
 //
 // Store layout:
-//   user:<uid>                JSON { uid, email, name, plan, apiKeyHash, apiKeyMasked, createdAt }
-//   key:<sha256(key)>         -> uid                  (proxy authenticates by this)
+//   user:<uid>                JSON { uid, email, name, plan, apiKeyHash, apiKeyMasked, createdAt, revision }
+//   key:<digest>              -> uid                  (proxy authenticates by this)
 //   runsused:<uid>:<YYYY-MM>  integer                 (atomic INCR per consumed run; resets monthly)
 //   run:<uid>:<runId>         call counter, 24h TTL   (dedupes the many calls in one run; caps replay)
 
-import { timingSafeEqual } from 'node:crypto';
-import { kvGet, kvSet, kvDel, kvCompareAndSet, claimRun, refundRun } from './store.js';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { kvGet, kvSet, kvDel, replaceUserRevision, claimRun, refundRun } from './store.js';
 import { generateApiKey, hashApiKey, maskApiKey } from './keys.js';
 import { fetchClerkProfile } from './clerk.js';
 import { FREE_RUNS, PRO_RUN_LIMIT } from './config.js';
@@ -21,6 +21,7 @@ import { FREE_RUNS, PRO_RUN_LIMIT } from './config.js';
  * @property {string} apiKeyHash
  * @property {string} apiKeyMasked
  * @property {string} createdAt
+ * @property {string} revision
  */
 
 /** @typedef {User & { apiKey?: string }} Account */
@@ -37,7 +38,7 @@ import { FREE_RUNS, PRO_RUN_LIMIT } from './config.js';
 
 /**
  * @param {string} uid
- * @returns {Promise<{ raw: string, user: User, legacy: boolean } | null>}
+ * @returns {Promise<{ user: User, legacy: boolean } | null>}
  */
 async function readUser(uid) {
   const raw = await kvGet(`user:${uid}`);
@@ -48,23 +49,27 @@ async function readUser(uid) {
   } catch {
     return null;
   }
-  if (!parsed || parsed.uid !== uid || (parsed.plan !== 'free' && parsed.plan !== 'pro')) {
+  if (!parsed || parsed.uid !== uid || (parsed.plan !== 'free' && parsed.plan !== 'pro') ||
+      (parsed.revision !== undefined && typeof parsed.revision !== 'string')) {
     return null;
   }
   const { apiKey, ...user } = parsed;
+  user.revision ??= '';
   const legacy = typeof apiKey === 'string' && apiKey.length > 0;
   if (legacy) {
     user.apiKeyHash = hashApiKey(apiKey);
     user.apiKeyMasked = maskApiKey(apiKey);
   }
-  return { raw, user, legacy };
+  return { user, legacy };
 }
 
 /** @param {string} uid @returns {Promise<User | null>} */
 export async function getUser(uid) {
   for (let snapshot = await readUser(uid); snapshot; snapshot = await readUser(uid)) {
-    const { raw, user, legacy } = snapshot;
-    if (!legacy || await kvCompareAndSet(`user:${uid}`, raw, JSON.stringify(user))) return user;
+    const { user, legacy } = snapshot;
+    if (!legacy && user.revision) return user;
+    const migrated = { ...user, revision: randomUUID() };
+    if (await replaceUserRevision(`user:${uid}`, user.revision, JSON.stringify(migrated))) return migrated;
   }
   return null;
 }
@@ -115,7 +120,8 @@ export async function getOrCreateUser({ userId, email, name }) {
     plan: 'free',
     apiKeyHash,
     apiKeyMasked: maskApiKey(apiKey),
-    createdAt: new Date().toISOString()
+    createdAt: new Date().toISOString(),
+    revision: randomUUID()
   };
   await kvSet(`key:${apiKeyHash}`, userId);
   const created = await kvSet(`user:${userId}`, JSON.stringify(user), { nx: true });
@@ -146,12 +152,12 @@ export async function ensureUser(userId) {
 export async function rotateApiKey(uid) {
   const snapshot = await readUser(uid);
   if (!snapshot) return null;
-  const { raw, user } = snapshot;
+  const { user } = snapshot;
   const apiKey = generateApiKey();
   const apiKeyHash = hashApiKey(apiKey);
-  const updated = { ...user, apiKeyHash, apiKeyMasked: maskApiKey(apiKey) };
+  const updated = { ...user, apiKeyHash, apiKeyMasked: maskApiKey(apiKey), revision: randomUUID() };
   await kvSet(`key:${apiKeyHash}`, uid);
-  if (!await kvCompareAndSet(`user:${uid}`, raw, JSON.stringify(updated))) {
+  if (!await replaceUserRevision(`user:${uid}`, user.revision, JSON.stringify(updated))) {
     await kvDel(`key:${apiKeyHash}`).catch(() => {});
     return null;
   }
@@ -166,8 +172,8 @@ export async function rotateApiKey(uid) {
  */
 export async function setPlan(uid, plan) {
   for (let snapshot = await readUser(uid); snapshot; snapshot = await readUser(uid)) {
-    const updated = { ...snapshot.user, plan };
-    if (await kvCompareAndSet(`user:${uid}`, snapshot.raw, JSON.stringify(updated))) return updated;
+    const updated = { ...snapshot.user, plan, revision: randomUUID() };
+    if (await replaceUserRevision(`user:${uid}`, snapshot.user.revision, JSON.stringify(updated))) return updated;
   }
   return null;
 }

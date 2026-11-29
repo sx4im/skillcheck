@@ -19,6 +19,8 @@ export function generateApiKey(live = true) {
  * @returns {string}
  */
 export function hashApiKey(key) {
+  // Only server-generated tokens with 192 random bits reach the index. Keep
+  // the digest stable so existing clients can continue using their keys.
   return createHash('sha256').update(`${key}.${TOKEN_PEPPER}`).digest('hex');
 }
 

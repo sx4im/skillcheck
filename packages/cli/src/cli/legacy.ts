@@ -4,53 +4,20 @@ import { CHECK_VALUE_OPTIONS, MAX_CONCURRENCY, MAX_TASKS, MAX_TRIALS, assertKnow
 import { commandUsage } from './command-help.js';
 import { existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { verifyProviderKey, createLlmClient, PROVIDER_NAMES } from '../providers/providers.js';
-import type { ProviderType } from '../providers/types.js';
+import { createLlmClient } from '../providers/providers.js';
 import type { TaskDifficulty } from '../types.js';
-import {
-  cloudApiUrl,
-  cloudWebUrl,
-  getConfiguredToken,
-  loadUserConfig,
-  logoutUser,
-  saveUserConfig,
-  verifyCloudKey
-} from '../config.js';
+import { cloudWebUrl, getConfiguredToken, loadUserConfig, logoutUser } from '../config.js';
 import type { CorpusRunOptions } from '../corpus.js';
 import { evalSkill, type EvalOptions, type EvalResult } from '../eval.js';
 import { loadProviderConfig } from '../env.js';
 import type { RotOptions } from '../rot.js';
-import {
-  printResultCard,
-  formatExplain,
-  findClosestCommand,
-  printBanner,
-  printCheckHeader,
-  printSetupIntro,
-  printKeyChecking,
-  printKeyVerified,
-  printKeyRejected,
-  printKeyUnreachable,
-  printKeyPromptHint,
-  printLogout,
-  promptSecret,
-  promptText,
-  selectSkillPath,
-  selectEffort,
-  selectMenuOption,
-  startProgress,
-  validateSkillInput,
-  copyToClipboardOsc52,
-  formatMarkdownReport,
-  formatPrMarkdown,
-  openInspector,
-  paint,
-  SYM
-} from '../ui.js';
-import { maybeNotifyUpdate } from '../update.js';
+import { validateSkillInput } from './input.js';
+import { findClosestCommand, printCheckHeader } from '../ui/banner.js';
+import { printResultCard, formatExplain, printLogout } from '../ui/card.js';
+import { startProgress } from '../ui/progress.js';
+import { formatMarkdownReport } from '../ui/markdown.js';
+import { paint, SYM } from '../ui/theme.js';
 import { verifyResult } from '../verify.js';
-import { findWorkspaceSkills } from '../discovery.js';
-import { probeLocalLlm } from '../local-llm.js';
 import { generateCompletionScript, detectShell, type ShellType } from '../completion.js';
 import { installGitHook, runPreCommitCheck } from '../hook.js';
 
@@ -85,146 +52,8 @@ async function ensureCloudConfigured(force = false): Promise<void> {
     );
   }
 
-  printBanner();
-
-  // Non-blocking micro-probe for running local LLMs (Ollama, LM Studio, vLLM)
-  const localLlm = await probeLocalLlm(120);
-
-  const modeOptions = [
-    { key: '1', name: 'Skillcheck Cloud (Hosted)', value: 'hosted', blurb: 'recommended — free 10 checks' },
-    { key: '2', name: 'Bring Your Own Key (BYOK)', value: 'byok', blurb: 'OpenAI, Anthropic, Gemini, Groq, Mistral, OpenRouter, NIM' }
-  ];
-
-  if (localLlm && localLlm.models.length > 0) {
-    modeOptions.unshift({
-      key: '0',
-      name: `Local ${localLlm.name.toUpperCase()} (Detected on ${localLlm.baseUrl})`,
-      value: 'local',
-      blurb: `offline & free — ${localLlm.models.length} models installed`
-    });
-  }
-
-  const mode = await selectMenuOption(
-    'How do you want to connect to models?',
-    'Hosted mode is free & ready in 30 seconds. Bring Your Own Key uses your provider key directly.',
-    modeOptions
-  );
-
-  if (mode === 'local' && localLlm) {
-    const modelOptions = localLlm.models.slice(0, 30).map((m, idx) => ({
-      key: String(idx + 1),
-      name: m,
-      value: m
-    }));
-
-    const selectedModel =
-      localLlm.suggestedModel ??
-      (await selectMenuOption(
-        `Select Local Model (${localLlm.name.toUpperCase()})`,
-        'Choose which locally installed model to evaluate with',
-        modelOptions
-      ));
-
-    const savedPath = saveUserConfig({
-      ...current,
-      provider: 'openai',
-      providerKey: 'local',
-      providerBaseUrl: localLlm.baseUrl,
-      generatorModel: selectedModel,
-      runnerModel: selectedModel,
-      graderModel: selectedModel
-    });
-
-    console.log(`✓ You're all set with Local ${localLlm.name.toUpperCase()}! Model: ${singleLine(selectedModel)}`);
-    console.log(`Config saved to ${singleLine(savedPath)}\n`);
-    return;
-  }
-
-  if (mode === 'hosted') {
-    const apiUrl = cloudApiUrl();
-    const webUrl = cloudWebUrl();
-    printSetupIntro(webUrl);
-
-    for (;;) {
-      const keyInput = await promptSecret('Paste your Skillcheck API key: ');
-      if (!keyInput) {
-        printKeyPromptHint(webUrl);
-        continue;
-      }
-
-      printKeyChecking();
-      const check = await verifyCloudKey(apiUrl, keyInput);
-
-      if (check.valid) {
-        const savedPath = saveUserConfig({ ...current, apiUrl, token: keyInput, provider: 'cloud' });
-        printKeyVerified(check, savedPath);
-        return;
-      }
-
-      if (check.reachable) {
-        printKeyRejected(check.message ?? 'The key was not accepted.', webUrl);
-      } else {
-        printKeyUnreachable(check.message ?? 'Network error.');
-      }
-    }
-  } else {
-    const provider = await selectMenuOption<ProviderType>(
-      'Select Provider',
-      'Choose the LLM provider you hold an API key for',
-      [
-        { key: '1', name: 'OpenAI', value: 'openai' },
-        { key: '2', name: 'Anthropic', value: 'anthropic' },
-        { key: '3', name: 'Google Gemini', value: 'gemini' },
-        { key: '4', name: 'Groq', value: 'groq' },
-        { key: '5', name: 'Mistral AI', value: 'mistral' },
-        { key: '6', name: 'OpenRouter', value: 'openrouter' },
-        { key: '7', name: 'NVIDIA NIM', value: 'nvidia' }
-      ]
-    );
-
-    const providerName = PROVIDER_NAMES[provider];
-
-    for (;;) {
-      const apiKey = await promptSecret(`Paste your ${providerName} API key: `);
-      if (!apiKey) {
-        continue;
-      }
-
-      printKeyChecking();
-      const check = await verifyProviderKey(provider, apiKey);
-
-      if (check.valid && check.models.length > 0) {
-        console.log('verified.');
-        const modelOptions = check.models.slice(0, 30).map((m, idx) => ({
-          key: String(idx + 1),
-          name: m.id,
-          value: m.id
-        }));
-
-        const selectedModel = await selectMenuOption(
-          `Select Model (${providerName})`,
-          'This model will be used for generator, runner, and grader roles (can be overridden via env)',
-          modelOptions
-        );
-
-        const savedPath = saveUserConfig({
-          ...current,
-          provider,
-          providerKey: apiKey,
-          generatorModel: selectedModel,
-          runnerModel: selectedModel,
-          graderModel: selectedModel
-        });
-
-        console.log(`✓ You're all set with ${providerName}! Model: ${singleLine(selectedModel)}`);
-        console.log(`Key saved to ${singleLine(savedPath)}\n`);
-        return;
-      }
-
-      console.log('not accepted.');
-      console.log(`✗ ${check.message ?? 'The key could not be verified or list models.'}\n`);
-    }
-  }
+  const { runSetup } = await import('./interactive.js');
+  await runSetup(current);
 }
 
 // Upper bounds keep a typo like `--tasks 300` from turning one metered run into
@@ -498,6 +327,7 @@ async function runCheck(options: CheckOptions, header: 'compact' | 'none' = 'com
   // effort menu as the no-arg flow, instead of silently running at the defaults.
   let pickedEffort = false;
   if (interactive && !options.effortPinned) {
+    const { selectEffort } = await import('../ui/prompts.js');
     const effort = await selectEffort('Effort');
     options.evalOptions.tasks = effort.tasks;
     options.evalOptions.trials = effort.trials;
@@ -541,6 +371,7 @@ async function runCheck(options: CheckOptions, header: 'compact' | 'none' = 'com
   await printResultCard(safeResult, options.output);
 
   if (options.clipboard) {
+    const { copyToClipboardOsc52, formatPrMarkdown } = await import('../ui/clipboard.js');
     const prMd = formatPrMarkdown(safeResult);
     if (copyToClipboardOsc52(prMd)) {
       console.log(`\n  ${paint.ok(SYM.tick)} ${paint.bold('Copied GitHub PR review comment to clipboard')} ${paint.dim('(via OSC 52)')}\n`);
@@ -548,6 +379,7 @@ async function runCheck(options: CheckOptions, header: 'compact' | 'none' = 'com
   }
 
   if (options.inspect && interactive) {
+    const { openInspector } = await import('../ui/inspector.js');
     await openInspector(safeResult);
   }
 
@@ -560,8 +392,10 @@ async function runCheck(options: CheckOptions, header: 'compact' | 'none' = 'com
     return;
   }
   if (interactive && !options.inspect) {
+    const { promptText } = await import('../ui/prompts.js');
     const answer = (await promptText('Press [i] to inspect in Skillcheck Lens, [y] for breakdown, or [Enter] to finish: ')).trim().toLowerCase();
     if (answer === 'i' || answer === 'inspect') {
+      const { openInspector } = await import('../ui/inspector.js');
       await openInspector(safeResult);
     } else if (answer === 'y' || answer === 'yes') {
       console.log(breakdown);
@@ -572,23 +406,8 @@ async function runCheck(options: CheckOptions, header: 'compact' | 'none' = 'com
 async function runInteractiveCheck(): Promise<void> {
   await ensureCloudConfigured(false);
 
-  let selectedPath: string;
-  const workspaceSkills = await findWorkspaceSkills();
-  if (workspaceSkills.length === 1 && process.stdin.isTTY) {
-    const single = workspaceSkills[0]!;
-    printBanner();
-    console.log(`  ${paint.accent('◆')} ${paint.bold('Detected workspace skill:')} ${paint.ok(singleLine(single.relativePath))}\n`);
-    const ans = (await promptText(`Check ${singleLine(single.relativePath)}? [Y/n/browse] `)).trim().toLowerCase();
-    if (ans === '' || ans === 'y' || ans === 'yes') {
-      selectedPath = single.path;
-    } else {
-      selectedPath = await selectSkillPath();
-    }
-  } else {
-    selectedPath = await selectSkillPath();
-  }
-
-  const effort = await selectEffort();
+  const { chooseSkill } = await import('./interactive.js');
+  const { selectedPath, effort } = await chooseSkill();
   // Same defaults parseCheckOptions would produce for a direct `check <path>`;
   // built directly because there is no argv to parse in the interactive flow.
   const options: CheckOptions = {
@@ -613,7 +432,8 @@ export async function runLegacy(argv: string[]): Promise<void> {
 
   // Offer an update when a newer version is on npm — but only for interactive,
   // human-facing invocations (skipped for --json and machine commands).
-  if (!argv.includes('--json') && !MACHINE_COMMANDS.has(command ?? '')) {
+  if (process.stdin.isTTY && process.stdout.isTTY && !argv.includes('--json') && !MACHINE_COMMANDS.has(command ?? '')) {
+    const { maybeNotifyUpdate } = await import('../update.js');
     await maybeNotifyUpdate();
   }
 

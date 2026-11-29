@@ -22,6 +22,7 @@ export default defineConfig({
       exclude: [
         'packages/cli/src/m0/hardcoded.ts',
         'packages/cli/src/cli/legacy.ts',
+        'packages/cli/src/cli/interactive.ts',
         'packages/cli/src/update.ts',
         'packages/cli/src/ui/banner.ts',
         'packages/cli/src/ui/card.ts',

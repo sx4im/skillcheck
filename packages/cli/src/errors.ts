@@ -64,3 +64,9 @@ export class IoError extends SkillcheckError {
     super(message, 'IO_ERROR', false, 1, options);
   }
 }
+
+export class CancelledError extends SkillcheckError {
+  constructor(message = 'Cancelled.') {
+    super(message, 'CANCELLED', false, 130);
+  }
+}

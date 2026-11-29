@@ -1,5 +1,5 @@
 import process from 'node:process';
-import { exitOnInterrupt } from './picker.js';
+import { exitOnInterrupt } from './terminal.js';
 import { SPINNER_FRAMES, SYM, epaint } from './theme.js';
 import type { ProgressPhase, ProgressUpdate } from '../types.js';
 

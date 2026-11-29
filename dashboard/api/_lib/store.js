@@ -5,7 +5,6 @@
 // is fine for `vercel dev` and unit tests but NOT for real multi-instance prod.
 // Set UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN for production.
 
-import { createHash } from 'node:crypto';
 import { UPSTASH_URL, UPSTASH_TOKEN } from './config.js';
 import { fetchWithTimeout } from './fetch-timeout.js';
 
@@ -99,21 +98,28 @@ export async function kvDel(key) {
 
 /**
  * @param {string} key
- * @param {string} expected
+ * @param {string} revision
  * @param {string} value
  * @returns {Promise<boolean>}
  */
-export async function kvCompareAndSet(key, expected, value) {
+export async function replaceUserRevision(key, revision, value) {
   if (usingRedis) {
-    // A checksum identifies the previous record without resending a legacy key in plaintext.
-    const checksum = createHash('sha1').update(expected).digest('hex');
-    const script = "local old = redis.call('GET', KEYS[1]) if not old or redis.sha1hex(old) ~= ARGV[1] then return 0 end redis.call('SET', KEYS[1], ARGV[2]) return 1";
-    const result = await upstash(['EVAL', script, 1, key, checksum, value]);
+    // Legacy records have no revision. The first writer installs one, so a
+    // stale reader cannot overwrite a rotated key or an updated billing plan.
+    const script = "local old = redis.call('GET', KEYS[1]) if not old then return 0 end local ok, user = pcall(cjson.decode, old) if not ok or type(user) ~= 'table' or (user.revision or '') ~= ARGV[1] then return 0 end redis.call('SET', KEYS[1], ARGV[2]) return 1";
+    const result = await upstash(['EVAL', script, 1, key, revision, value]);
     if (result !== 0 && result !== 1) throw new Error('Invalid storage update result.');
     return result === 1;
   }
   if (deployed) throw new Error('Durable storage is unavailable.');
-  if (!memLive(key) || mem.kv.get(key) !== expected) return false;
+  if (!memLive(key)) return false;
+  let user;
+  try {
+    user = JSON.parse(mem.kv.get(key));
+  } catch {
+    return false;
+  }
+  if (!user || typeof user !== 'object' || (user.revision ?? '') !== revision) return false;
   mem.kv.set(key, value);
   return true;
 }

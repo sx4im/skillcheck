@@ -12,7 +12,8 @@ function ok(label) { passed += 1; console.log('  ✓', label); }
 
 // --- keys ---
 const key = generateApiKey();
-assert.match(key, /^chk_live_[A-Za-z0-9_-]{20,}$/, 'key format');
+assert.match(key, /^chk_live_[A-Za-z0-9_-]{32}$/, 'key has 192 random bits encoded as base64url');
+assert.notEqual(key, generateApiKey(), 'fresh tokens use independent random bytes');
 assert.equal(hashApiKey(key), hashApiKey(key), 'hash is deterministic');
 assert.notEqual(hashApiKey(key), key, 'hash is not the raw key');
 assert.ok(maskApiKey(key).includes('…') && maskApiKey(key).startsWith('chk_live_'), 'mask hides middle');
@@ -40,6 +41,7 @@ const migrated = JSON.parse(await kvGet(`user:${legacyUid}`));
 assert.equal(migrated.apiKey, undefined);
 assert.equal(migrated.apiKeyHash, legacyDigest);
 assert.equal(migrated.apiKeyMasked, maskApiKey(legacyKey));
+assert.match(migrated.revision, /^[a-f0-9-]{36}$/, 'migration writes the first revision');
 ok('users: legacy key migrates without invalidating the saved CLI token');
 
 // 10 distinct runs allowed and counted
@@ -108,6 +110,15 @@ const contenders = await Promise.all([rotateApiKey(user.uid), rotateApiKey(user.
 assert.equal(contenders.filter(Boolean).length, 1, 'one concurrent rotation wins');
 assert.equal((await userForApiKey(hashApiKey(contenders.find(Boolean).apiKey))).uid, user.uid);
 ok('keys: concurrent rotation returns only the winning key');
+
+const originalRevision = JSON.parse(await kvGet('user:clerk_legacy_user')).revision;
+const [updatedPlan, rotatedLegacy] = await Promise.all([setPlan(legacyUid, 'pro'), rotateApiKey(legacyUid)]);
+assert.equal(updatedPlan.plan, 'pro');
+const latest = JSON.parse(await kvGet('user:clerk_legacy_user'));
+assert.equal(latest.plan, 'pro', 'a concurrent key rotation cannot lose a plan upgrade');
+assert.notEqual(latest.revision, originalRevision, 'updates record a fresh revision');
+assert.equal(latest.apiKeyHash, rotatedLegacy?.apiKeyHash ?? legacyDigest);
+ok('users: revisions protect concurrent plan and credential writes');
 
 const originalClock = Date.now;
 const now = originalClock();

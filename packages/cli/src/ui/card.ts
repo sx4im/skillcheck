@@ -1,10 +1,10 @@
-import { SkillcheckError } from '../errors.js';
+import { CancelledError, SkillcheckError } from '../errors.js';
 import { sanitizeTerminal, singleLine } from '../core/security/output.js';
 import process from 'node:process';
 import { cloudPricingUrl } from '../config.js';
 import { LOW_SAMPLE_TASK_THRESHOLD, type EvalResult, type ExplainTask } from '../eval.js';
+import { exitOnInterrupt } from './terminal.js';
 import { BOX, SYM, epaint, layoutWidth, padDisplay, paint, truncateDisplay, wrapText } from './theme.js';
-import { CancelledError, exitOnInterrupt } from './picker.js';
 
 type Paint = (value: string) => string;
 
