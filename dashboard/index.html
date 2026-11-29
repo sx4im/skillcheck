@@ -6,7 +6,7 @@
     <script>document.documentElement.classList.add('js');</script>
 
     <title>SkillCheck: A/B Test Your Agent Skills | Does Your SKILL.md Actually Help?</title>
-    <meta name="description" content="SkillCheck runs a blind A/B test on any SKILL.md, AGENTS.md, or CLAUDE.md and tells you if it helps the model, hurts it, or does nothing. 10 free runs, results in about 2 minutes." />
+    <meta name="description" content="SkillCheck A/B tests SKILL.md, AGENTS.md, and CLAUDE.md files. Compare pass rates with blind grading and a confidence interval. Includes 10 free cloud runs." />
     <link rel="canonical" href="https://www.skillcheck.page/" />
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta name="theme-color" content="#0b1220" />
@@ -70,10 +70,7 @@
           "description": "SkillCheck runs a blind A/B test on agent skill files (SKILL.md, AGENTS.md, CLAUDE.md) and reports whether the skill helps the model, with bootstrap confidence intervals and a 0 to 100 quality score.",
           "downloadUrl": "https://www.npmjs.com/package/@sx4im/skillcheck",
           "softwareHelp": "https://github.com/sx4im/skillcheck#readme",
-          "offers": [
-            { "@type": "Offer", "name": "Free", "price": "0", "priceCurrency": "USD", "description": "10 free SkillCheck runs, full CLI" },
-            { "@type": "Offer", "name": "Pro", "price": "19", "priceCurrency": "USD", "description": "Unlimited SkillCheck runs, one-time payment" }
-          ],
+          "offers": { "@type": "Offer", "name": "Free", "price": "0", "priceCurrency": "USD", "description": "10 free SkillCheck runs, full CLI" },
           "publisher": { "@id": "https://www.skillcheck.page/#org" }
         }
       ]
@@ -165,16 +162,16 @@
           <span class="hero-pill reveal"><span class="dot" aria-hidden="true"></span> Open source. 10 free runs, no credit card.</span>
           <h1 class="reveal" style="--d:60ms">Does your skill actually help?</h1>
           <p class="lead reveal" style="--d:120ms">
-            Thousands of SKILL.md files are published. Almost none are tested.
-            SkillCheck runs a blind A/B experiment on any agent skill and hands you
-            a verdict with a confidence interval, in about two minutes.
+            Run the same tasks with and without your skill. SkillCheck grades the
+            answers blind and measures how much the skill changes the pass rate.
           </p>
           <div class="cta-row reveal" style="--d:180ms">
             <button class="btn btn-primary" data-action="signup">Get your free API key</button>
             <a class="btn btn-outline" href="https://github.com/sx4im/skillcheck" rel="noopener">Star on GitHub</a>
           </div>
           <p class="hero-note reveal" style="--d:240ms">
-            <strong>npx @sx4im/skillcheck@latest</strong> to try it without installing anything.
+            <strong>npx @sx4im/skillcheck@latest</strong> to try the CLI.
+            <a href="https://github.com/sx4im/skillcheck/releases/latest" rel="noopener">Latest GitHub release</a>.
           </p>
         </div>
         <div class="reveal" style="--d:200ms">
@@ -498,8 +495,8 @@
       <div class="wrap" style="text-align:center">
         <div class="section-head center reveal">
           <span class="eyebrow">Pricing</span>
-          <h2>Start free. Upgrade when it pays off.</h2>
-          <p>Ten runs is enough to test a real skill at two effort levels. Go unlimited when SkillCheck earns a place in your workflow.</p>
+          <h2>SkillCheck Cloud pricing</h2>
+          <p>Every account starts with 10 free runs.</p>
         </div>
         <div class="tiers">
           <div class="tier reveal">
@@ -507,7 +504,7 @@
             <div class="price">$0</div>
             <ul>
               <li>10 SkillCheck runs included</li>
-              <li>Full CLI: check, eval, verify</li>
+              <li>Full CLI</li>
               <li>Blind grading and bootstrap CI</li>
               <li>No credit card required</li>
             </ul>
@@ -519,13 +516,13 @@
             <ul>
               <li>Everything in Free</li>
               <li>Unlimited SkillCheck runs</li>
-              <li>Corpus and rot reporting</li>
-              <li>Priority model capacity</li>
             </ul>
-            <button class="btn btn-primary" data-action="signup" style="width:100%">Upgrade after sign-in</button>
+            <div id="upgradeAction" hidden>
+              <button class="btn btn-primary" data-action="signup" style="width:100%">Upgrade after sign-in</button>
+            </div>
+            <p id="upgradeStatus" class="fine" role="status">Check your dashboard for upgrade availability.</p>
           </div>
         </div>
-        <p class="fine" style="margin-top:22px">Upgrade lives in your dashboard once you are signed in.</p>
       </div>
     </section>
 
@@ -567,13 +564,14 @@
     <section class="section cta-band">
       <div class="wrap reveal">
         <h2>Stop shipping placebo skills</h2>
-        <p>Sign in with Google or GitHub, grab your key, and get your first verdict in about two minutes.</p>
+        <p>Sign in with Google or GitHub to get a free key and run your first check.</p>
         <div class="cta-row" style="justify-content:center">
           <button class="btn btn-primary" data-action="signup">Get your free API key</button>
         </div>
         <div style="margin-top:34px; max-width:560px; margin-left:auto; margin-right:auto; text-align:left">
+          <button class="copy btn-text" data-copy="installCode">Copy install commands</button>
           <div class="code" id="installCode">npm install -g @sx4im/skillcheck@latest
-skillcheck check ./SKILL.md<button class="copy" data-copy="installCode" aria-label="Copy install commands">Copy</button></div>
+skillcheck check ./SKILL.md</div>
         </div>
       </div>
     </section>
@@ -599,7 +597,7 @@ skillcheck check ./SKILL.md<button class="copy" data-copy="installCode" aria-lab
             <p class="footer-tagline">A/B testing for agent skills. Know whether your SKILL.md helps, hurts, or does nothing.</p>
           </div>
           <div>
-            <h4>Product</h4>
+            <h2>Product</h2>
             <div class="stack">
               <a href="#how">How it works</a>
               <a href="#result">The result</a>
@@ -608,15 +606,16 @@ skillcheck check ./SKILL.md<button class="copy" data-copy="installCode" aria-lab
             </div>
           </div>
           <div>
-            <h4>Resources</h4>
+            <h2>Resources</h2>
             <div class="stack">
               <a href="https://github.com/sx4im/skillcheck" rel="noopener">GitHub</a>
               <a href="https://github.com/sx4im/skillcheck/blob/main/METHODOLOGY.md" rel="noopener">Methodology</a>
+              <a href="https://github.com/sx4im/skillcheck/blob/main/CHANGELOG.md" rel="noopener">Changelog</a>
               <a href="https://www.npmjs.com/package/@sx4im/skillcheck" rel="noopener">npm package</a>
             </div>
           </div>
           <div>
-            <h4>Get started</h4>
+            <h2>Get started</h2>
             <div class="stack">
               <button class="btn-text footer-link" data-action="signup">Create free account</button>
               <a href="/app.html">Dashboard</a>

@@ -40,15 +40,12 @@
         </a>
         <div class="spacer"></div>
         <div class="right">
-          <a class="btn btn-outline-ink btn-sm" href="/#leaderboard">Example report</a>
           <span id="planBadge" class="badge badge-outline">Free</span>
-          <button class="btn btn-outline-ink btn-sm" data-action="signout">Sign out</button>
         </div>
       </div>
     </nav>
 
     <main class="wrap" style="padding-top:48px; padding-bottom:80px">
-      <span class="eyebrow">Dashboard</span>
       <h1 style="font-size:40px">Your API key</h1>
       <p class="muted" style="margin-top:10px">Use this key as <code>SKILLCHECK_TOKEN</code>. It maps to our server-side model provider key, so keep it private.</p>
 
@@ -62,7 +59,7 @@
         <div class="dash-grid">
           <div class="stack">
             <div class="card">
-              <h3>SkillCheck API key</h3>
+              <h2>SkillCheck API key</h2>
               <div class="keyfield" style="margin-top:14px">
                 <code id="apiKey">chk_live_…</code>
                 <button class="btn btn-outline-ink btn-sm" id="revealBtn">Reveal</button>
@@ -76,7 +73,7 @@
 
             <div class="card">
               <div class="usage-head">
-                <h3>Usage</h3>
+                <h2>Usage</h2>
                 <span id="usageCount" class="muted">0 / 10 runs</span>
               </div>
               <div class="bar"><div class="bar-fill" id="usageBar"></div></div>
@@ -91,35 +88,38 @@
           </div>
 
           <div class="card">
-            <h3>Quickstart</h3>
+            <div class="usage-head">
+              <h2>Quickstart</h2>
+              <button class="btn-text" id="copyCmd">Copy commands</button>
+            </div>
             <p class="muted" style="margin-top:8px">Paste these into your terminal, then check any skill.</p>
-            <div class="code" id="commands" style="margin-top:14px"><span id="commandsText"></span><button class="copy" id="copyCmd" aria-label="Copy quickstart commands">Copy</button></div>
+            <div class="code" style="margin-top:14px"><span id="commandsText"></span></div>
             <p class="fine" style="margin-top:12px">Prefer interactive setup? Run <code>skillcheck setup</code> and paste your key when asked.</p>
+            <p style="margin-top:12px"><a class="btn-text" href="/#leaderboard">View an example report</a></p>
           </div>
         </div>
 
         <div class="card whatsnew" style="margin-top:24px">
           <div class="usage-head">
-            <h3>What's new in the CLI</h3>
+            <h2>What's new in the CLI</h2>
             <a class="btn-text" href="https://github.com/sx4im/skillcheck/blob/main/CHANGELOG.md" rel="noopener">Full changelog →</a>
           </div>
-          <p class="muted" style="margin-top:8px">Update any time with <code>npm install -g @sx4im/skillcheck@latest</code>.</p>
           <ul class="changelog" style="margin-top:20px">
             <li>
-              <div class="cl-head"><span class="badge badge-pro">v0.11.0</span> <span class="fine">2026-09-12</span></div>
-              <p class="cl-title">Inline --option=value arguments, cross-platform build, typed result cards</p>
-              <p>CLI commands now accept standard <code>--option=value</code> arguments (e.g. <code>--tasks=5</code>, <code>--trials=3</code>). Build scripts are fully cross-platform with native Windows shell support. Consolidated NVIDIA NIM into unified OpenAI-compatible client, and strongly typed result card rendering.</p>
-              <div class="code cl-code"><span>npm install -g @sx4im/skillcheck@latest</span></div>
+              <div class="cl-head"><span class="badge badge-pro">v0.14.0</span> <time class="fine" datetime="2026-11-29">2026-11-29</time></div>
+              <p class="cl-title">Test skill stacks, routing, and safety</p>
+              <p>Use <code>compose</code> to measure what a skill adds to a stack, <code>route</code> to check when it triggers, and <code>audit</code> to catch safety and quality issues. <code>fix</code> previews a patch and <code>doctor</code> checks local setup.</p>
+              <p><a class="btn-text" href="https://github.com/sx4im/skillcheck/releases/tag/v0.14.0" rel="noopener">Release notes and download</a></p>
             </li>
             <li>
-              <div class="cl-head"><span class="badge badge-outline">v0.10.0</span> <span class="fine">2026-08-16</span></div>
-              <p class="cl-title">Matrix fixed, verify honors your provider, multi-line skill descriptions</p>
-              <p><code>skillcheck matrix</code> no longer crashes rendering its table and now asks for <code>--models</code> up front on providers that can't resolve the default list. <code>skillcheck verify</code> re-runs through your configured provider instead of always NVIDIA NIM. Skills with multi-line YAML descriptions (<code>&gt;</code> / <code>|</code>) parse correctly, and the <code>--json</code> result schema dropped its duplicate keys.</p>
+              <div class="cl-head"><span class="badge badge-outline">v0.13.1</span> <time class="fine" datetime="2026-10-09">2026-10-09</time></div>
+              <p class="cl-title">Cursor rules and small-sample warnings</p>
+              <p>Evaluate <code>.cursorrules</code> or <code>.cursor/rules/*.mdc</code> directly. Runs with fewer than five tasks warn about the small sample.</p>
             </li>
             <li>
-              <div class="cl-head"><span class="badge badge-outline">v0.9.0</span> <span class="fine">2026-07-23</span></div>
-              <p class="cl-title">Trial concurrency &amp; multi-model benchmark matrix</p>
-              <p>Trial execution now runs with zero-dependency async pool concurrency (<code>--concurrency N</code>), speeding up evaluation runs by 60–75%. Added <code>skillcheck matrix &lt;path&gt;</code> command to benchmark skills across multiple models side-by-side in a single run.</p>
+              <div class="cl-head"><span class="badge badge-outline">v0.13.0</span> <time class="fine" datetime="2026-10-01">2026-10-01</time></div>
+              <p class="cl-title">Watch mode, pre-commit checks, and resumable evaluations</p>
+              <p>Recheck a skill when it changes, evaluate staged files before committing, or pick up an interrupted run with <code>eval --resume</code>.</p>
             </li>
           </ul>
         </div>
