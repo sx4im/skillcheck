@@ -1,7 +1,7 @@
 // Landing page module: Clerk auth buttons, copy buttons, footer year, nav
 // scroll shadow, signed-in state, scroll reveals, the animated terminal demo,
-// and stat count-ups. Zero runtime dependencies; Clerk loads lazily on click.
-import { bindAuthButtons, currentUser } from './auth.js';
+// and stat count-ups. Clerk loads separately from the page modules.
+import { bindAuthButtons, currentUser, getPublicConfig } from './auth.js';
 import { copyText, flash } from './clipboard.js';
 
 const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -234,6 +234,16 @@ document.querySelectorAll('.copy').forEach(function (btn) {
 
 // --- Auth ---
 bindAuthButtons();
+
+getPublicConfig().then(({ billingEnabled }) => {
+  const action = document.getElementById('upgradeAction');
+  const status = document.getElementById('upgradeStatus');
+  action.hidden = billingEnabled !== true;
+  status.hidden = billingEnabled === true;
+  if (billingEnabled === false) status.textContent = 'Pro upgrades are currently unavailable.';
+}).catch(() => {
+  // Keep upgrade availability in the dashboard when public config is unavailable.
+});
 
 // Signed-in state: swap navbar and set avatar.
 (async function checkSession() {

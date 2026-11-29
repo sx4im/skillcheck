@@ -24,11 +24,10 @@ dashboard/
 
 ## "What's new in the CLI"
 
-The signed-in dashboard (`app.html`) shows a hand-maintained changelog card so users
-see new CLI features without leaving the app. It's static markup (no build step) —
-when the CLI ships a release, add an entry at the top of the `<ul class="changelog">`
-list and keep it in sync with the root [`CHANGELOG.md`](../CHANGELOG.md). Latest:
-**v0.11.0 — POSIX `--option=value` support, NVIDIA adapter consolidated into OpenAiCompatClient, typed evaluation result contract, cross-platform Windows build.**
+The signed-in dashboard (`app.html`) shows the three most recent CLI releases.
+When a release ships, add it to the top of the `<ul class="changelog">`, link to
+its GitHub release, and trim the oldest entry. Use the root
+[`CHANGELOG.md`](../CHANGELOG.md) for the full release history.
 
 ## Quick start
 
@@ -38,7 +37,9 @@ list and keep it in sync with the root [`CHANGELOG.md`](../CHANGELOG.md). Latest
 
 ## Auth
 
-Clerk handles sign-in. The static frontend loads ClerkJS lazily (only when a user clicks a sign-in / get-key button — the landing page never auto-redirects) and sends the Clerk session token to the dashboard's own endpoints. The backend verifies it with `@clerk/backend`. Enable Google, GitHub, or any other provider in the Clerk dashboard — no code change.
+Clerk handles sign-in. The landing page checks for a Clerk session without redirecting visitors. The dashboard sends the session token to its own endpoints, where `@clerk/backend` verifies it. Enable sign-in providers in the Clerk dashboard.
+
+For production, add the Frontend API CNAME shown under Domains in the Clerk dashboard. Verify that its hostname resolves and that the sign-in dialog opens on the deployed site. `/health` checks that Clerk keys are configured.
 
 Set `APP_URL` if you serve the dashboard from a custom origin outside Vercel's deployment URLs. Clerk sessions must come from the configured dashboard origin or a Vercel deployment URL. Self-hosted deployments with a different Clerk frontend API hostname should add that exact hostname to the relevant CSP directives in `vercel.json`. The CSP permits the app's existing inline scripts by hash. Update those hashes if the scripts change.
 

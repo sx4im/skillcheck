@@ -94,6 +94,8 @@ npx @sx4im/skillcheck@latest
 
 Requires **Node.js 20+**. Works on Linux, macOS, and Windows.
 
+See the [changelog](CHANGELOG.md) or [GitHub releases](https://github.com/sx4im/skillcheck/releases) for release notes and downloadable tarballs.
+
 Skillcheck checks npm for a newer version about once a day and offers to update
 (like the Codex and Gemini CLIs). Disable with `SKILLCHECK_NO_UPDATE_CHECK=1`.
 

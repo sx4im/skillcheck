@@ -15,7 +15,7 @@
   --ink: #ffffff;
   --body: #bbbbbb;
   --body-strong: #e6e6e6;
-  --muted: #7e7e7e;
+  --muted: #999;
 
   --stripe-1: #22d3ee;
   --stripe-2: #1c69d4;
@@ -32,8 +32,6 @@
 
   --fast: 160ms ease;
 }
-
-.dashboard-page { --muted: #858585; }
 
 * { box-sizing: border-box; }
 
@@ -227,7 +225,8 @@ html.js .reveal.in {
 .hero p.lead { font-size: 18px; font-weight: 300; line-height: 1.55; color: var(--body); max-width: 540px; margin-top: 24px; }
 .cta-row { display: flex; gap: 16px; margin-top: 40px; flex-wrap: wrap; align-items: center; }
 .hero-note { margin-top: 22px; font-size: 13px; color: var(--muted); letter-spacing: 0.5px; }
-.hero-note strong { color: var(--body-strong); font-weight: 600; }
+.hero-note strong, .hero-note a { color: var(--body-strong); font-weight: 600; }
+.hero-note a { text-decoration: underline; text-underline-offset: 0.2em; }
 
 /* ---------- Terminal demo: the product is the photography ---------- */
 .terminal {
@@ -264,7 +263,7 @@ html.js .reveal.in {
 .t-card { border: 1px solid var(--hairline); padding: 12px 14px; margin-top: 10px; }
 .t-card .row { display: flex; justify-content: space-between; gap: 12px; }
 .t-card .label { color: var(--body-strong); font-weight: 600; }
-.t-verdict { display: inline-block; background: var(--success); color: #fff; font-weight: 700; padding: 0 8px; letter-spacing: 0.06em; }
+.t-verdict { display: inline-block; background: var(--success); color: var(--canvas); font-weight: 700; padding: 0 8px; letter-spacing: 0.06em; }
 .t-bar { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
 .t-bar .track { flex: 1; height: 8px; background: var(--surface-elevated); overflow: hidden; }
 .t-bar .fill { height: 100%; width: 0; background: var(--accent-blue); transition: width 1.4s cubic-bezier(0.16, 1, 0.3, 1); }
@@ -289,6 +288,7 @@ html.js .reveal.in {
 }
 .card:hover { border-color: var(--hairline); }
 .card h3 { margin-bottom: 10px; }
+.dashboard-page .card h2 { margin-bottom: 10px; font-size: 20px; line-height: 1.3; letter-spacing: 0; text-transform: none; }
 .card p { color: var(--body); font-size: 15px; font-weight: 300; line-height: 1.55; }
 .card .icon {
   width: 40px; height: 40px; margin-bottom: 18px;
@@ -307,7 +307,6 @@ html.js .reveal.in {
 .changelog .cl-head { display: flex; align-items: center; gap: 10px; }
 .changelog .cl-title { color: var(--ink); font-weight: 600; font-size: 15px; margin-top: 10px; }
 .changelog p { color: var(--body); font-size: 14px; font-weight: 300; line-height: 1.55; margin-top: 6px; }
-.changelog .cl-code { margin-top: 12px; }
 
 /* ---------- Pipeline timeline ---------- */
 .pipeline { position: relative; max-width: 720px; margin: 64px auto 0; }
@@ -345,7 +344,7 @@ html.js .reveal.in {
 .result-card .k { color: var(--body-strong); font-weight: 600; min-width: 132px; }
 .result-card .v { color: var(--ink); }
 .result-card .dim { color: var(--muted); }
-.badge-helps { background: var(--success); color: #fff; font-weight: 700; padding: 1px 9px; letter-spacing: 0.05em; }
+.badge-helps { background: var(--success); color: var(--canvas); font-weight: 700; padding: 1px 9px; letter-spacing: 0.05em; }
 .legend { list-style: none; margin: 0; padding: 0; }
 .legend li { padding: 16px 0; border-bottom: 1px solid var(--hairline-strong); }
 .legend li:last-child { border-bottom: none; }
@@ -461,7 +460,7 @@ html.js .reveal.in {
 .footer a { color: var(--muted); font-size: 14px; font-weight: 300; }
 .footer a:hover { color: var(--ink); }
 .footer .cols { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 40px; }
-.footer h4 { font-size: 13px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--ink); margin: 0 0 18px; }
+.footer h2 { font-size: 13px; line-height: 1.3; letter-spacing: 1.5px; margin-bottom: 18px; }
 .footer .stack > * + * { margin-top: 12px; }
 .footer .stack a, .footer .stack button { display: block; }
 .footer .legal {
@@ -496,7 +495,7 @@ input:focus, textarea:focus { outline: none; border-color: var(--ink); }
 
 .keyfield { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .keyfield code {
-  flex: 1; min-width: 240px; background: var(--surface-soft); border: 1px solid var(--hairline);
+  flex: 1 1 240px; min-width: 0; background: var(--surface-soft); border: 1px solid var(--hairline);
   padding: 12px 14px; font-family: var(--mono); font-size: 13.5px; color: var(--ink);
   overflow-x: auto; white-space: nowrap;
 }

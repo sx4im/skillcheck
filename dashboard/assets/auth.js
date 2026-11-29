@@ -1,10 +1,22 @@
 // Clerk integration for the static dashboard.
 //
 // Clerk is loaded lazily from the CDN on first use (inside getClerk), so a CDN
-// hiccup never breaks the rest of the page's module graph. The landing page does
-// NOT load Clerk on visit — only when the user clicks a sign-in / get-key button.
+// hiccup never breaks the rest of the page's module graph. Session checks and
+// sign-in actions share the same Clerk instance.
 
 let clerkPromise = null;
+let configPromise = null;
+
+export function getPublicConfig() {
+  if (!configPromise) {
+    configPromise = fetch('/api/config', { signal: AbortSignal.timeout(8000) }).then(response => {
+      if (!response.ok) throw new Error('Could not load site configuration. Try again shortly.');
+      return response.json();
+    });
+    configPromise.catch(() => { configPromise = null; });
+  }
+  return configPromise;
+}
 
 // Derive the Clerk Frontend API host from the publishable key. The key is
 // `pk_(test|live)_<base64url("<host>$")>`, so decoding the middle segment yields
@@ -51,9 +63,7 @@ function loadClerkFromCdn(publishableKey) {
 export async function getClerk() {
   if (clerkPromise) return clerkPromise;
   clerkPromise = (async () => {
-    const res = await fetch('/api/config');
-    let config;
-    try { config = await res.json(); } catch (e) { config = {}; }
+    const config = await getPublicConfig();
     if (!config.clerkPublishableKey) {
       throw new Error('Sign-in is not configured yet. Set CLERK_PUBLISHABLE_KEY on the server.');
     }
