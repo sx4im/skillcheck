@@ -415,13 +415,6 @@ html.js .reveal.in {
   border: 1px solid var(--hairline); border-radius: 0; padding: 16px 18px;
   font-family: var(--mono); font-size: 13.5px; line-height: 1.7; overflow-x: auto; white-space: pre;
 }
-.code .copy {
-  position: absolute; top: 10px; right: 10px; height: 28px; padding: 0 12px;
-  background: transparent; color: var(--ink); border: 1px solid var(--hairline);
-  border-radius: 0; font-size: 11px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; cursor: pointer;
-  transition: background var(--fast), color var(--fast), border-color var(--fast);
-}
-.code .copy:hover { background: var(--ink); color: var(--canvas); border-color: var(--ink); }
 
 /* ---------- Footer ---------- */
 .band {
@@ -501,6 +494,7 @@ input:focus, textarea:focus { outline: none; border-color: var(--ink); }
 }
 
 .usage-head { display: flex; justify-content: space-between; align-items: baseline; }
+.whatsnew .usage-head { flex-wrap: wrap; column-gap: 12px; }
 .bar { height: 8px; background: var(--surface-elevated); overflow: hidden; margin-top: 14px; }
 .bar-fill { height: 100%; background: var(--accent-blue); width: 0; transition: width 0.5s cubic-bezier(0.16, 1, 0.3, 1); }
 .bar-fill.full { background: var(--error); }
