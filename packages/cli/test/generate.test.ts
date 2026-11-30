@@ -113,6 +113,10 @@ describe('generateTasks', () => {
 
     await generateTasks({ domain: 'plain things', count: 1 }, testProviderConfig, client, new JsonCache(cacheDir));
 
+    expect(userPrompt).toMatch(/self-contained/i);
+    expect(userPrompt).toMatch(/include .*fixtures.* in the task prompt/i);
+    expect(userPrompt).toMatch(/cannot access files, tools, or the network/i);
+    expect(userPrompt).toMatch(/observable requirements/i);
     expect(userPrompt).not.toMatch(/edge cases/i);
     expect(userPrompt).not.toMatch(/boundary-condition/i);
   });

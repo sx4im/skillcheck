@@ -33,6 +33,10 @@ Headings are used as the declared domain when front matter is absent. However, a
 
 For each run, the generator creates `2N` tasks and `skillcheck` deterministically samples `N` tasks. This reduces dependence on a single generation order while preserving reproducibility for the same domain and generator model.
 
+Generated tasks ask for a text answer and include any input fixtures they need.
+The runner has no filesystem, tools, or network access. Use a task suite
+representative of real requests when evaluating a skill for release.
+
 ## A/B Runner
 
 For each task, the runner model is called in two arms:

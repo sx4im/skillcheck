@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+- SkillCheck connects directly to your model provider or compatible local server. If you used a SkillCheck Cloud key, run `skillcheck setup` with a provider key instead.
+- The website no longer requires an account. The hosted proxy, key issuance, usage quotas, and checkout have been removed.
+- Blind grading includes the original task and isolates its cache by task prompt. Generated tasks include the evidence needed for text-only evaluation.
+- Scheduled rot CI runs without a model-provider secret. Result pages use task difficulty to match the corresponding rot report.
+
 ## [0.14.0] - 2026-11-29
 
 ### Added

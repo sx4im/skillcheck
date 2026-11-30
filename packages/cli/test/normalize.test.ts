@@ -296,8 +296,9 @@ describe('normalizeSkill', () => {
 
     await generateTasks({ domain: skill.domain, count: 3 }, testProviderConfig, fakeClient, JsonCache.disabled());
 
-    const expectedPrompt = `Declared domain:\nAPI documentation editing\n\nGenerate 6 concise tasks. Return exactly {"tasks":[{"id":"t1","prompt":"one concrete task under 80 words","criterion":"one pass/fail rubric under 60 words"}]}. Keep every criterion a single string, not an array. Do not include markdown or commentary.`;
-    expect(capturedUserPrompt.replace(/<\/?domain_[\w-]+>\n/g, '')).toBe(expectedPrompt);
+    expect(capturedUserPrompt).toMatch(/^Declared domain:\n<(domain_[\w-]+)>\nAPI documentation editing\n<\/\1>\n\nGenerate 6 concise, distinct, self-contained tasks\./);
+    expect(capturedUserPrompt).toContain('Return exactly {"tasks":[');
+    expect(capturedUserPrompt).not.toContain('Use precise docs language');
   });
 });
 
