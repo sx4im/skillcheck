@@ -3,6 +3,6 @@ contact_links:
   - name: Community Questions & Benchmark Discussions
     url: https://github.com/sx4im/skillcheck/issues?q=label%3Aquestion
     about: Ask questions, share evaluation results, or discuss prompt engineering methodologies.
-  - name: Skillcheck Cloud Dashboard & Leaderboard
+  - name: Skillcheck documentation and example report
     url: https://skillcheck.page
-    about: Manage API keys, view live benchmark leaderboards, or test hosted evaluations.
+    about: Find CLI setup instructions and see how to read an evaluation report.

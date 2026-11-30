@@ -165,8 +165,9 @@ export function initBackground() {
   canvas.id = 'bg';
   canvas.setAttribute('aria-hidden', 'true');
   document.body.prepend(canvas);
-  const ctx = canvas.getContext('2d', { alpha: true });
-  if (!ctx) return;
+  const context = canvas.getContext('2d', { alpha: true });
+  if (!context) return;
+  const ctx = context;
 
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   let width = 0;

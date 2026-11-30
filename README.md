@@ -13,25 +13,11 @@
   <a href="CODE_OF_CONDUCT.md"><img src="https://img.shields.io/badge/Contributor%20Covenant-2.1-4baaaa.svg" alt="Contributor Covenant"></a>
 </p>
 
-**Controlled A/B testing for AI agent skills, `.cursorrules`, `CLAUDE.md`, and system prompts** — measure whether agent instructions actually improve model performance or just waste context tokens.
+**Controlled A/B testing for AI agent skills, `.cursorrules`, `CLAUDE.md`, and system prompts.**
 
-Not a syntax linter or basic assertion check — a controlled scientific experiment that measures statistical effect size.
+Point Skillcheck at an instruction file to see whether it helps your model. The CLI generates domain-specific tasks, runs each task **with** and **without** the instructions, and grades the answers blind. It reports the change in pass rate with a 95% bootstrap confidence interval, the extra prompt tokens, and a `HELPS`, `PLACEBO`, or `HARMS` verdict.
 
-Most published `SKILL.md` files, `.cursorrules`, and agent prompts have never been tested against an unprompted baseline. You cannot tell whether they help your model, make it worse, or are purely decorative prompt bloat. Skillcheck replaces vibe checks with empirical AI evaluation: paired control vs. treatment trials, blind grading, and bootstrap confidence intervals.
-
-Point it at any Markdown skill or rule file and it runs an automated A/B experiment: it generates fresh domain-specific tasks, has the model solve each task **with** and **without** the skill injected, grades both arms **blind**, and reports the measured effect with a 95% bootstrap confidence interval and a 0–100 satisfaction score.
-
-> [!NOTE]
-> **Empirical AI Evaluation with Controlled A/B Testing**
->
-> Evaluate your own agent skills, prompt instructions, and rule files against an unprompted baseline:
-> - **Paired evaluation arms**: Runs identical tasks with and without the skill injected.
-> - **Blind grading**: Evaluates outputs blind (the grader is blind to which arm produced an output, the subject model cannot be) with candidate order shuffled using a seeded hash.
-> - **Bootstrap confidence intervals**: 1,000 paired resamples produce statistical effect sizes and clear verdicts (`HELPS`, `PLACEBO`, or `HARMS`).
->
-> 📊 **[View the Skillcheck Example Report and Format Demo →](https://skillcheck.page/#leaderboard)**
-
-https://github.com/user-attachments/assets/76f0c267-5e64-4de8-a336-714e070f36c1
+Evaluate with your own model provider key or a local model. [View the example report](https://skillcheck.page/#leaderboard).
 
 ```
 $ skillcheck
@@ -78,7 +64,6 @@ $ skillcheck
 - [Terminal experience](#terminal-experience)
 - [Configuration](#configuration)
 - [Model choice](#model-choice)
-- [Self-hosting](#self-hosting)
 - [Development](#development)
 - [Star history](#star-history)
 - [License](#license)
@@ -101,48 +86,36 @@ Skillcheck checks npm for a newer version about once a day and offers to update
 
 ## Quick start
 
-### 1. Instant 5-Second Demo (No API Keys Required)
+### Try the demo
 
-Experience Skillcheck's interactive step tracker and satisfaction scorecard immediately:
+The demo shows the progress tracker and result card without calling a model.
 
 ```bash
-npx @sx4im/skillcheck demo
+npx @sx4im/skillcheck@latest demo
 ```
 
-### 2. Zero-Signup Evaluation (Bring Your Own Key)
+### Run an evaluation
 
-If you already have any standard model API key set in your environment, Skillcheck runs out of the box with zero registration:
-
-```bash
-# Works instantly with OpenAI, Anthropic, Gemini, Groq, Mistral, OpenRouter, or NVIDIA NIM:
-export OPENAI_API_KEY="sk-..."       # or ANTHROPIC_API_KEY, GEMINI_API_KEY, etc.
-npx @sx4im/skillcheck check ./SKILL.md
-```
-
-### 3. Interactive Mode & Hosted Cloud (10 Free Checks Included)
-
-Don't have API keys handy? Run the interactive assistant:
+After installing, run setup to connect your provider. Skillcheck masks your key, fetches the available models, and saves your selection locally.
 
 ```bash
-skillcheck
-```
-
-On first run without an existing key, it offers to use Skillcheck Cloud (grab a free token from [skillcheck.page](https://skillcheck.page) — includes 10 free cloud evaluations). Key entry is masked, verified securely before saving, and launches a full-screen terminal file picker: navigate folders with the arrow keys, pick any `.md` file, select an effort level, and watch the live progress tracker until the result card lands.
-
-Point it straight at a file or folder:
-
-```bash
+skillcheck setup
 skillcheck check ./SKILL.md
+```
+
+If Ollama, LM Studio, or vLLM is running on its default localhost port and has a model available, setup can connect to it for local evaluation. Run `skillcheck` on its own to open the interactive file picker and choose an effort level.
+
+```bash
 skillcheck ./my-skill-folder            # a folder containing a .md
 skillcheck check ./SKILL.md --json      # machine-readable output
 skillcheck check ./SKILL.md --output result.json
 ```
 
-Fully headless in CI / scripts:
+For scripts and CI, supply [a supported provider key](#configuration) through the environment.
 
 ```bash
-export SKILLCHECK_TOKEN=chk_live_...    # or OPENAI_API_KEY, etc.
-skillcheck check ./SKILL.md --tasks 5 --trials 3 --json
+export NVIDIA_API_KEY="nvapi-..."
+npx @sx4im/skillcheck@latest check ./SKILL.md --tasks 5 --trials 3 --json
 ```
 
 ## Supported formats & agents
@@ -154,7 +127,6 @@ Skillcheck benchmarks any Markdown agent instruction, rule file, or prompt docum
 | **Cursor** | `.cursorrules`, `.cursor/rules/*.mdc` | `skillcheck check ./.cursorrules` |
 | **Claude Code** | `SKILL.md`, `CLAUDE.md`, `.claude/skills/*` | `skillcheck check ./SKILL.md` |
 | **GitHub Copilot** | `.github/copilot-instructions.md` | `skillcheck check ./.github/copilot-instructions.md` |
-| **Windsurf & Cline** | `.windsurfrules`, custom prompt files | `skillcheck check ./.windsurfrules` |
 | **System & Agent Prompts** | `SYSTEM_PROMPT.md`, `prompts/*.md` | `skillcheck check ./prompts/coding-agent.md` |
 | **Skill Directories** | Any folder with a supported file | `skillcheck ./my-skill-directory/` |
 
@@ -164,9 +136,8 @@ Skillcheck benchmarks any Markdown agent instruction, rule file, or prompt docum
   `SKILL.md`, know whether it helps the model or just adds tokens.
 - **Prompt A/B testing in one command** — compare with-skill vs without-skill arms on
   the same tasks, with blind grading so the grader never sees which arm wrote the answer.
-- **CI-friendly LLM eval** — `--json` / `--output` for scripts and pipelines; hosted
-  mode or bring-your-own-key across OpenAI, Anthropic, Gemini, Groq, Mistral, OpenRouter,
-  and NVIDIA NIM.
+- **CI-friendly LLM eval** — use `--json` or `--output` for scripts and pipelines,
+  with your own provider key or a local model.
 - **Effect size, not vibes** — bootstrap confidence intervals and a 0–100 satisfaction
   score so you can tell a real lift from noise. Details in [`METHODOLOGY.md`](METHODOLOGY.md).
 
@@ -215,17 +186,11 @@ request deadlines, pacing, and retries. The CLI loads commands on demand,
 formats results, and assigns exit codes. The core accepts an injected model
 adapter so tests can run offline.
 
-The hosted proxy lives in `dashboard/` and meters each run before forwarding
-validated requests to NVIDIA.
-
 ```mermaid
 flowchart LR
     subgraph CLI["skillcheck CLI (local)"]
         direction TB
-        A["User input<br/>skillcheck check ./SKILL.md"] --> B{API key<br/>configured?}
-        B -- no --> C["Interactive setup<br/>masked key → verified → saved"]
-        B -- yes --> D
-        C --> D["Normalize skill<br/>name · domain · instructions"]
+        A["skillcheck check ./SKILL.md"] --> D["Normalize skill<br/>name · domain · instructions"]
         D --> E["Generate tasks<br/>domain only — never the skill body"]
         E --> F["Run trials<br/>each task × K trials × 2 arms"]
         F --> G["Blind grading<br/>shuffled outputs · temp 0 · JSON verdict"]
@@ -235,45 +200,16 @@ flowchart LR
         I -->|"--json / --output"| K["JSON result<br/>task suite + transcript hashes"]
     end
 
-    subgraph Cloud["Skillcheck Cloud (dashboard/, Vercel)"]
-        direction TB
-        P["Metered proxy<br/>/api/chat/completions<br/>authenticates chk_live key<br/>counts 1 run per check<br/>pins model · caps max_tokens"]
-        V["/api/key/verify"]
-        S["NVIDIA key<br/>stays server-side"]
-        P ~~~ V ~~~ S
-    end
-
-    subgraph NIM["NVIDIA NIM"]
-        direction TB
-        M["openai/gpt-oss-120b<br/>default for all three roles"]
-    end
-
-    CLI ==>|"model calls<br/>(generate · run · grade)"| Cloud
-    CLI -.->|"setup: key verify"| Cloud
-    Cloud ==>|server-side key| NIM
-    CLI -.->|"direct mode<br/>(NVIDIA_API_KEY)"| NIM
-
-    style CLI fill:#0b2942,stroke:#2d7dd2,color:#e8f0fe
-    style Cloud fill:#102a12,stroke:#3fa34d,color:#e8f5e9
-    style NIM fill:#2a2210,stroke:#d2a52d,color:#fdf6e3
+    CLI ==>|"Model calls for generation, trials, and grading"| M["Configured provider or local model"]
 ```
-
-Key properties:
-
-- **One metered run per check** — every model call in a check shares a run id, so
-  the hosted proxy counts the whole check as a single run.
-- **No provider key on your machine** (hosted mode) — the CLI talks to the proxy;
-  the NVIDIA key lives only on the server.
-- **Direct mode** — set `NVIDIA_API_KEY` to bypass the proxy entirely and call
-  NVIDIA NIM with your own key.
 
 ## Commands
 
 ```bash
 skillcheck                                  # interactive: pick a file, pick effort, run
 skillcheck check <path> [--tasks N] [--trials K] [--domain "<topic>"] [--output file.json] [--json] [--explain]
-skillcheck setup                            # connect / change your API key
-skillcheck logout                           # remove your saved API key
+skillcheck setup                            # connect a provider or local model
+skillcheck logout                           # clear the saved model connection
 skillcheck eval <path> [--tasks N] [--trials K] [--domain "<topic>"] [--output file.json]   # raw JSON evaluator
 skillcheck compose <path> --with <path1,path2|dir> [--compare-isolated] [--json|--markdown]
 skillcheck route <path> [--against dir] [--queries N] [--json]
@@ -349,7 +285,7 @@ jobs:
       - name: Run Skillcheck evaluation
         run: npx @sx4im/skillcheck@0.14.0 check ./SKILL.md --tasks 5 --trials 3 --fail-on placebo --json --output skillcheck-result.json
         env:
-          SKILLCHECK_TOKEN: ${{ secrets.SKILLCHECK_TOKEN }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
 ```
 
 For static audit findings, grant the upload job `contents: read` and
@@ -449,30 +385,25 @@ The CLI is built to feel like a first-class developer tool:
 
 ## Configuration
 
-Credential precedence (highest wins):
+Run `skillcheck setup` to save a provider or local model connection. To configure a provider through the environment, use its key variable.
 
-| Setting | Mode | Effect |
-|---|---|---|
-| `<PROVIDER>_API_KEY` | direct | Call OpenAI, Anthropic, Gemini, Groq, Mistral, OpenRouter, or NVIDIA NIM with your own key |
-| `SKILLCHECK_TOKEN` | hosted | Use a Skillcheck Cloud key without saving anything |
-| `skillcheck setup` | interactive | Setup assistant: choose Hosted mode or Bring Your Own Key (BYOK) with live model selection |
+| Provider | Environment variable |
+|---|---|
+| OpenAI | `OPENAI_API_KEY` |
+| Anthropic | `ANTHROPIC_API_KEY` |
+| Google Gemini | `GEMINI_API_KEY` or `GOOGLE_API_KEY` |
+| Groq | `GROQ_API_KEY` |
+| Mistral AI | `MISTRAL_API_KEY` |
+| OpenRouter | `OPENROUTER_API_KEY` |
+| NVIDIA NIM | `NVIDIA_API_KEY` |
 
-Supported providers for Bring-Your-Own-Key (BYOK) direct mode:
-- **OpenAI** (`OPENAI_API_KEY`, models list via `https://api.openai.com/v1/models`)
-- **Anthropic** (`ANTHROPIC_API_KEY`, models list via `https://api.anthropic.com/v1/models`)
-- **Google Gemini** (`GEMINI_API_KEY` / `GOOGLE_API_KEY`, models list via `https://generativelanguage.googleapis.com/v1beta/models`)
-- **Groq** (`GROQ_API_KEY`, models list via `https://api.groq.com/openai/v1/models`)
-- **Mistral AI** (`MISTRAL_API_KEY`, models list via `https://api.mistral.ai/v1/models`)
-- **OpenRouter** (`OPENROUTER_API_KEY`, models list via `https://openrouter.ai/api/v1/models`)
-- **NVIDIA NIM** (`NVIDIA_API_KEY`, models list via `https://integrate.api.nvidia.com/v1/models`)
-
-Optional environment variables:
+See [`.env.example`](.env.example) for optional settings and examples.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `SKILLCHECK_API_URL` | hosted cloud URL | Point at a self-hosted proxy deployment |
-| `SKILLCHECK_MODEL` | provider default | Override the model for all three roles |
+| `SKILLCHECK_MODEL` | saved model or provider default | Override the model for all three roles |
 | `<PROVIDER>_GENERATOR_MODEL` / `<PROVIDER>_RUNNER_MODEL` / `<PROVIDER>_GRADER_MODEL` | — | Per-role model overrides for any provider (e.g. `OPENAI_RUNNER_MODEL`, `ANTHROPIC_RUNNER_MODEL`) |
+| `SKILLCHECK_PROVIDER` | automatic | Select a provider with its API key set in the environment, or supply the key with `SKILLCHECK_PROVIDER_KEY` |
 | `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL` / ... | provider default | Custom API base URL per provider |
 | `SKILLCHECK_TIMEOUT_MS` / `NVIDIA_TIMEOUT_MS` | `120000` | Per-request timeout |
 | `SKILLCHECK_REQUEST_DELAY_MS` / `NVIDIA_REQUEST_DELAY_MS` | `750` | Minimum delay between requests (rate-limit safety) |
@@ -482,46 +413,38 @@ Optional environment variables:
 | `NO_COLOR` | — | Any non-empty value disables colour ([spec](https://no-color.org)) |
 | `FORCE_COLOR` | — | `1`/`2`/`3` forces colour on, even when piped |
 
-A `.env` file in the directory where you run skillcheck is loaded for convenience, but only an explicit allow-list is read from it: provider API keys (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `OPENROUTER_API_KEY`, `NVIDIA_API_KEY`), `SKILLCHECK_TOKEN` / `SKILLCHECK_API_KEY`, model settings, and timeout settings. Everything else in the file is ignored, so a hostile `.env` in a cloned repo cannot redirect where your keys are sent or point the CLI at a hostile config file. Set anything else in your shell environment instead.
+Skillcheck reads provider keys, model overrides, and request tuning from a `.env` file in the current directory. Set provider selection, base URLs, and config paths through your shell environment. A set `NVIDIA_API_KEY` takes priority. The CLI then looks for an explicitly selected provider with an environment key, a saved connection, or another provider key, in that order.
 
 ## Model choice
 
-All three roles (task generator, runner, blind grader) default to the selected provider's default model (e.g., `gpt-6-sol` for OpenAI, `claude-opus-5-5` for Anthropic, `gemini-3.8-flash` for Gemini, `openai/gpt-oss-120b` for NVIDIA NIM and Groq).
-
-When running `skillcheck setup`, choosing Bring Your Own Key queries your provider's live `/models` endpoint, letting you pick any available model directly from your provider.
+Setup saves one model for the task generator, runner, and blind grader. Model overrides take priority over that selection. Without an override or a saved model, Skillcheck uses the active provider's default. The NVIDIA NIM default is `nvidia/nemotron-3.5-super-vl-120b-a12b`.
 
 Role model overrides let you benchmark your specific production model while maintaining a strong generator and grader:
 `OPENAI_RUNNER_MODEL=gpt-6-luna skillcheck check ./SKILL.md` or `ANTHROPIC_RUNNER_MODEL=claude-haiku-4-5 skillcheck check ./SKILL.md`.
-
-## Self-hosting
-
-Skillcheck's hosted tier runs behind a metered proxy so end users never need a provider key. The [`dashboard/`](dashboard/) folder is a deployable Vercel app (Clerk sign-in, free-tier metering, optional Stripe upgrade) that issues `chk_live_…` keys and forwards completions to your server-side NVIDIA key. See the [`dashboard/README.md`](dashboard/README.md) for deployment notes.
-
-To bypass the hosted proxy, run `skillcheck setup` and select Bring Your Own Key, or set provider environment variables (e.g., `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `NVIDIA_API_KEY` — see [`.env.example`](.env.example)).
 
 ## Development
 
 ```bash
 npm ci
 npm run build          # compile to dist/
-npm test               # vitest (280 tests)
+npm test               # Vitest suite
 npm run test:coverage  # vitest + v8 coverage gate (84% statements/lines, 85% functions, 68% branches)
 npm run lint           # eslint (flat config, typescript-eslint)
 npm run typecheck      # strict TS, src + tests
 ```
 
 The CLI lives in [`packages/cli`](packages/cli) (`bin/skillcheck.ts` → `src/cli.ts`).
-`packages/site` is the Next.js leaderboard site; `dashboard/` is the hosted cloud.
+The static documentation and example report at [skillcheck.page](https://skillcheck.page) live in [`dashboard/`](dashboard/). The Next.js leaderboard lives in [`packages/site`](packages/site/).
 
 The suite runs fully offline: the model adapter is mocked, so an end-to-end test
 drives the whole `normalize → generate → run → grade → score` pipeline (plus the
-retry adapter, metering, and every command) without a single API call. The
+retry adapter and CLI commands) without a single API call. The
 interactive terminal shell is verified behaviourally rather than counted toward the
 coverage percentage.
 
 Every push and pull request runs [`ci.yml`](.github/workflows/ci.yml) (lint,
 typecheck, coverage, a clean build on Node 20 and 22, full test suite execution
-on Windows, a published-tarball validation, and the dashboard's offline tests). It
+on Windows, a published-tarball validation, and offline website tests). It
 makes no model calls, so it runs on forks too. Tagging a release
 (`npm version patch && git push --follow-tags`) triggers
 [`release.yml`](.github/workflows/release.yml), which publishes to npm with

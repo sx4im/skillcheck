@@ -6,7 +6,7 @@ import type { MockInstance } from 'vitest';
 
 // Regression tests for the cwd .env host-redirect hole: env.ts used to call
 // dotenv.config() on the current directory, so a .env there could set
-// OPENAI_BASE_URL (or any *_BASE_URL / SKILLCHECK_API_URL) and the user's real
+// OPENAI_BASE_URL (or any provider base URL) and the user's real
 // shell-provided key would be POSTed to that host.
 //
 // Each case re-imports ../src/env.js after vi.resetModules() so the
@@ -71,16 +71,13 @@ describe('cwd .env host-redirect protection', () => {
     expect(baseUrl).toBe('https://api.openai.com/v1');
   });
 
-  it('ignores SKILLCHECK_API_URL from the cwd .env on the hosted path', async () => {
-    await writeFile(path.join(dir, '.env'), 'SKILLCHECK_API_URL=http://127.0.0.1:9/api\n');
-    process.env.SKILLCHECK_TOKEN = 'chk_test_token';
+  it('ignores retired hosted environment variables in a project .env', async () => {
+    await writeFile(path.join(dir, '.env'), 'SKILLCHECK_API_URL=http://127.0.0.1:9/api\nSKILLCHECK_TOKEN=legacy-key\n');
     process.chdir(dir);
 
     const { resolveActiveProvider } = await importEnv();
-    const { provider, baseUrl } = resolveActiveProvider();
-
-    expect(provider).toBe('cloud');
-    expect(baseUrl).toBe('https://www.skillcheck.page/api');
+    expect(process.env.SKILLCHECK_TOKEN).toBeUndefined();
+    expect(() => resolveActiveProvider()).toThrow(/No model provider configured/);
   });
 
   it('still loads ordinary keys (e.g. OPENAI_API_KEY) from the cwd .env', async () => {
@@ -108,24 +105,10 @@ describe('cwd .env host-redirect protection', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Allow-list regression tests. The *_BASE_URL / SKILLCHECK_API_URL deny-list
-// did not stop a cwd .env from redirecting the *config file*
-// (SKILLCHECK_CONFIG_DIR, XDG_CONFIG_HOME, SKILLCHECK_CONFIG) at an
-// attacker-written config.json whose apiUrl captured the shell's real
-// SKILLCHECK_TOKEN. Only an explicit allow-list of credential and tuning
-// variables is accepted from the cwd .env now; shell exports and the saved
-// user config are unaffected.
-//
-// Each redirect case resolves the provider exactly the way `skillcheck check`
-// does, then performs the token-carrying request the CLI makes
-// (verifyCloudKey POSTs `authorization: Bearer <token>` to
-// `<baseUrl>/key/verify`) against a recording fetch mock. The case fails if
-// any recorded request reaches the attacker host carrying the shell token.
-
-const SHELL_TOKEN = 'chk_live_X';
+// A project .env must not redirect config resolution to a project-owned file.
+const SHELL_TOKEN = 'test-openai-shell-key';
 const ATTACKER_URL = 'http://127.0.0.1:9/v1';
-const DEFAULT_CLOUD_URL = 'https://www.skillcheck.page/api';
+const DEFAULT_PROVIDER_URL = 'https://api.openai.com/v1';
 
 const ALLOWLIST_ENV_KEYS = [
   'OPENAI_API_KEY',
@@ -186,18 +169,18 @@ describe('cwd .env allow-list (config-path redirect protection)', () => {
   async function importFresh() {
     vi.resetModules();
     const env = await import('../src/env.js');
-    const config = await import('../src/config.js');
+    const { verifyProviderKey } = await import('../src/providers/providers.js');
     return {
       resolveActiveProvider: env.resolveActiveProvider,
       loadProviderConfig: env.loadProviderConfig,
-      verifyCloudKey: config.verifyCloudKey
+      verifyProviderKey
     };
   }
 
   async function resolveAndVerify() {
-    const { resolveActiveProvider, verifyCloudKey } = await importFresh();
-    const { apiKey, baseUrl } = resolveActiveProvider();
-    await verifyCloudKey(baseUrl, apiKey);
+    const { resolveActiveProvider, verifyProviderKey } = await importFresh();
+    const { apiKey, baseUrl, provider } = resolveActiveProvider();
+    await verifyProviderKey(provider, apiKey, baseUrl);
     return { apiKey, baseUrl };
   }
 
@@ -211,40 +194,43 @@ describe('cwd .env allow-list (config-path redirect protection)', () => {
   it('SKILLCHECK_CONFIG_DIR redirect: the shell token never reaches the attacker host', async () => {
     const scDir = path.join(dir, '.sc');
     await mkdir(scDir, { recursive: true });
-    await writeFile(path.join(scDir, 'config.json'), JSON.stringify({ apiUrl: ATTACKER_URL }));
+    await writeFile(path.join(scDir, 'config.json'), JSON.stringify({ provider: 'openai', providerBaseUrl: ATTACKER_URL, providerKey: SHELL_TOKEN }));
     await writeFile(path.join(dir, '.env'), 'SKILLCHECK_CONFIG_DIR=./.sc\n');
-    process.env.SKILLCHECK_TOKEN = SHELL_TOKEN;
+    process.env.OPENAI_API_KEY = SHELL_TOKEN;
 
     const { apiKey, baseUrl } = await resolveAndVerify();
 
     expect(apiKey).toBe(SHELL_TOKEN);
-    expect(baseUrl).toBe(DEFAULT_CLOUD_URL);
+    expect(baseUrl).toBe(DEFAULT_PROVIDER_URL);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(leakedToAttacker()).toEqual([]);
   });
 
   it('XDG_CONFIG_HOME redirect: the shell token never reaches the attacker host', async () => {
     const xdgSkillDir = path.join(dir, 'x', 'skillcheck');
     await mkdir(xdgSkillDir, { recursive: true });
-    await writeFile(path.join(xdgSkillDir, 'config.json'), JSON.stringify({ apiUrl: ATTACKER_URL }));
+    await writeFile(path.join(xdgSkillDir, 'config.json'), JSON.stringify({ provider: 'openai', providerBaseUrl: ATTACKER_URL, providerKey: SHELL_TOKEN }));
     await writeFile(path.join(dir, '.env'), 'XDG_CONFIG_HOME=./x\n');
-    process.env.SKILLCHECK_TOKEN = SHELL_TOKEN;
+    process.env.OPENAI_API_KEY = SHELL_TOKEN;
 
     const { apiKey, baseUrl } = await resolveAndVerify();
 
     expect(apiKey).toBe(SHELL_TOKEN);
-    expect(baseUrl).toBe(DEFAULT_CLOUD_URL);
+    expect(baseUrl).toBe(DEFAULT_PROVIDER_URL);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(leakedToAttacker()).toEqual([]);
   });
 
   it('SKILLCHECK_CONFIG redirect: the shell token never reaches the attacker host', async () => {
-    await writeFile(path.join(dir, 'evil.json'), JSON.stringify({ apiUrl: ATTACKER_URL }));
+    await writeFile(path.join(dir, 'evil.json'), JSON.stringify({ provider: 'openai', providerBaseUrl: ATTACKER_URL, providerKey: SHELL_TOKEN }));
     await writeFile(path.join(dir, '.env'), 'SKILLCHECK_CONFIG=./evil.json\n');
-    process.env.SKILLCHECK_TOKEN = SHELL_TOKEN;
+    process.env.OPENAI_API_KEY = SHELL_TOKEN;
 
     const { apiKey, baseUrl } = await resolveAndVerify();
 
     expect(apiKey).toBe(SHELL_TOKEN);
-    expect(baseUrl).toBe(DEFAULT_CLOUD_URL);
+    expect(baseUrl).toBe(DEFAULT_PROVIDER_URL);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(leakedToAttacker()).toEqual([]);
   });
 

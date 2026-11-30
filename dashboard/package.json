@@ -3,19 +3,15 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Skillcheck Cloud dashboard + metered proxy. Clerk auth, deploys on Vercel.",
+  "description": "Static website for the SkillCheck CLI.",
   "engines": {
     "node": ">=20"
   },
-  "dependencies": {
-    "@clerk/backend": "^3.22.0"
-  },
   "scripts": {
-    "test": "node test/smoke.mjs && node test/proxy.mjs && node test/verify.mjs && node test/billing.mjs && node test/security-headers.mjs",
+    "test": "node test/security-headers.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
-    "@types/node": "^26.6.4",
     "parse5": "7.3.0",
     "typescript": "^5.7.2"
   }

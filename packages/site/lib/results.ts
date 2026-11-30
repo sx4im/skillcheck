@@ -116,9 +116,8 @@ function rotReportPath(root: string): string {
 
 function resultKey(result: Omit<LeaderboardResult, 'id' | 'filePath' | 'rot'>): string {
   // Must match rot.ts resultKey — the string the rot report's `key` field is
-  // built with. Cannot import rot.ts here (it pulls the whole CLI graph);
-  // the format stays trivial: slugify(name):commit_hash.
-  return `${slugify(result.skill.name)}:${result.skill.commit_hash}`;
+  // built with. The leaderboard build cannot import the CLI package.
+  return `${slugify(result.skill.name)}:${result.skill.commit_hash}:${result.config.difficulty ?? 'standard'}`;
 }
 
 // Recursive *.json walk, mirroring rot.ts listJsonFiles (kept local for the

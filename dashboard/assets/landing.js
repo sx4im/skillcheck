@@ -1,7 +1,5 @@
-// Landing page module: Clerk auth buttons, copy buttons, footer year, nav
-// scroll shadow, signed-in state, scroll reveals, the animated terminal demo,
-// and stat count-ups. Clerk loads separately from the page modules.
-import { bindAuthButtons, currentUser, getPublicConfig } from './auth.js';
+// Landing page interactions: copy buttons, footer year, scroll reveals,
+// and the animated terminal demo.
 import { copyText, flash } from './clipboard.js';
 
 const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -64,10 +62,11 @@ if (nav) {
 // --- Copy buttons ---
 document.querySelectorAll('.copy').forEach(function (btn) {
   btn.addEventListener('click', function () {
-    const host = document.getElementById(btn.getAttribute('data-copy'));
-    if (!host) return;
-    const text = host.childNodes[0] ? host.childNodes[0].textContent : host.textContent;
-    copyText(text.trim(), function () {
+    const id = btn.getAttribute('data-copy');
+    if (!id) return;
+    const text = document.getElementById(id)?.textContent?.trim();
+    if (!text) return;
+    copyText(text, function () {
       flash(btn);
     });
   });
@@ -76,8 +75,9 @@ document.querySelectorAll('.copy').forEach(function (btn) {
 // --- Terminal demo: types the command, then replays the real CLI experience
 // (receipt lines, then the result card with an animating satisfaction bar).
 (function initTerminal() {
-  const body = document.getElementById('terminalBody');
-  if (!body) return;
+  const terminalBody = document.getElementById('terminalBody');
+  if (!terminalBody) return;
+  const body = terminalBody;
 
   const CMD = 'skillcheck check ./SKILL.md';
   const RECEIPTS = [
@@ -230,43 +230,4 @@ document.querySelectorAll('.copy').forEach(function (btn) {
       }
     });
   });
-})();
-
-// --- Auth ---
-bindAuthButtons();
-
-getPublicConfig().then(({ billingEnabled }) => {
-  const action = document.getElementById('upgradeAction');
-  const status = document.getElementById('upgradeStatus');
-  action.hidden = billingEnabled !== true;
-  status.hidden = billingEnabled === true;
-  if (billingEnabled === false) status.textContent = 'Pro upgrades are currently unavailable.';
-}).catch(() => {
-  // Keep upgrade availability in the dashboard when public config is unavailable.
-});
-
-// Signed-in state: swap navbar and set avatar.
-(async function checkSession() {
-  try {
-    const user = await currentUser();
-    const signedOut = document.getElementById('navSignedOut');
-    const signedIn = document.getElementById('navSignedIn');
-    const avatar = document.getElementById('userAvatar');
-    if (user && signedOut && signedIn) {
-      signedOut.style.display = 'none';
-      signedIn.style.display = 'flex';
-      // Signed-in visitors: the primary CTAs lead to the dashboard, so label
-      // them honestly instead of "get your key".
-      document.querySelectorAll('.hero [data-action="signup"], .cta-band [data-action="signup"]').forEach(function (btn) {
-        btn.textContent = 'Open your dashboard';
-      });
-      if (avatar) {
-        const name = [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username || 'U';
-        avatar.textContent = name.slice(0, 2).toUpperCase();
-        avatar.title = name;
-      }
-    }
-  } catch {
-    // Not signed in. Keep the default state.
-  }
 })();

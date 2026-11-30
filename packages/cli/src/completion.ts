@@ -11,7 +11,7 @@ const COMMANDS = [
   { name: 'demo', desc: 'Instant 5-second simulated benchmark (zero keys required)' },
   { name: 'matrix', desc: 'Benchmark a skill across multiple models side-by-side' },
   { name: 'hook', desc: 'Install or execute the git pre-commit regression guard' },
-  { name: 'setup', desc: 'Connect via Skillcheck Cloud or Bring Your Own Key (BYOK)' },
+  { name: 'setup', desc: 'Connect your own model provider' },
   { name: 'logout', desc: 'Remove saved API keys and provider configurations' },
   { name: 'eval', desc: 'Full evaluation emitting machine-readable JSON' },
   { name: 'verify', desc: 'Re-grade a saved result file to confirm reproducibility' },

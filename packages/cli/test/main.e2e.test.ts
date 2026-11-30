@@ -163,6 +163,22 @@ describe('main() end-to-end (mocked model)', () => {
     expect(verified.verify_verdict).toBe('helps');
   });
 
+  it('reports when the verification result file was removed', async () => {
+    await expect(runMain(['node', 'skillcheck', 'verify', 'missing.json']))
+      .rejects.toThrow(/Cannot read the result file/);
+  });
+
+  it('reports a missing task suite referenced by an otherwise valid result', async () => {
+    await writeFile('result.json', JSON.stringify({
+      skill: { source: 'SKILL.md' },
+      reproducibility: { task_suite_path: 'missing-suite.json' },
+      config: { trials: 1 },
+      result: { ci_pp: [-10, 10] }
+    }));
+    await expect(runMain(['node', 'skillcheck', 'verify', 'result.json']))
+      .rejects.toThrow(/Cannot read the referenced skill or task suite/);
+  });
+
   it('prints the version for `version` / `--version`', async () => {
     const { stdout } = await runMain(['node', 'skillcheck', 'version']);
     expect(stdout).toMatch(/^\d+\.\d+\.\d+/);
@@ -190,6 +206,6 @@ describe('main() end-to-end (mocked model)', () => {
     process.env.SKILLCHECK_CONFIG_DIR = await mkdtemp(path.join(tmpdir(), 'skillcheck-nokey-'));
     await expect(
       runMain(['node', 'skillcheck', 'check', 'SKILL.md', '--tasks', '2', '--trials', '1'])
-    ).rejects.toThrow(/needs an API key/i);
+    ).rejects.toThrow(/No model provider configured/i);
   });
 });

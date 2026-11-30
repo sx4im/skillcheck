@@ -1,8 +1,7 @@
 /* SkillCheck design system: pure black canvas, white UPPERCASE display headlines
    (700) against light body copy (300), zero border radius, 1px hairlines, no
    shadows and no gradient backdrops. The SkillCheck tricolor stripe (cyan, blue,
-   indigo) appears only as a brand divider, never as a fill or action surface.
-   One stylesheet serves the landing page, app.html, and the SSO callback. */
+   indigo) appears only as a brand divider, never as a fill or action surface. */
 
 :root {
   --canvas: #000000;
@@ -85,20 +84,9 @@ code {
 #bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
 body > :not(#bg):not(.nav) { position: relative; z-index: 1; }
 
-/* Dashboard (app.html): the dark ribbon render in assets/bg2.jpg sits fixed
-   behind the content, under a dark overlay that keeps the API-key card and
-   copy legible. No floating doodles here — this page stays focused. */
-.app-bg {
-  background:
-    linear-gradient(180deg, rgba(0,0,0,0.62) 0%, rgba(0,0,0,0.78) 60%, rgba(0,0,0,0.9) 100%),
-    url('/assets/bg2.jpg') center / cover no-repeat fixed,
-    var(--canvas);
-}
-
 .wrap { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
 .section { padding: 96px 0; position: relative; }
 .muted { color: var(--muted); }
-.fine { color: var(--muted); font-size: 12px; font-weight: 300; line-height: 1.4; letter-spacing: 0.5px; }
 .eyebrow {
   display: block;
   font-size: 14px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase;
@@ -132,12 +120,6 @@ html.js .reveal.in {
   html { scroll-behavior: auto; }
 }
 
-/* ---------- Utility strip (dashboard top bar) ---------- */
-.util { background: rgba(0, 0, 0, 0.8); border-bottom: 1px solid var(--hairline-strong); font-size: 13px; color: var(--muted); }
-.util .wrap { display: flex; align-items: center; justify-content: space-between; height: 38px; }
-.util .btn-text, .util-signout { color: var(--body); font-size: 12px; padding: 0; }
-.util .btn-text:hover { color: var(--ink); }
-
 /* ---------- Navigation ---------- */
 .nav {
   position: sticky; top: 0; z-index: 40;
@@ -162,7 +144,6 @@ html.js .reveal.in {
 }
 .nav .links a:hover { color: var(--ink); }
 .nav .spacer { flex: 1; }
-.nav .right { display: flex; align-items: center; gap: 14px; }
 
 /* ---------- Buttons: rectangular, uppercase, machined ---------- */
 .btn {
@@ -288,7 +269,6 @@ html.js .reveal.in {
 }
 .card:hover { border-color: var(--hairline); }
 .card h3 { margin-bottom: 10px; }
-.dashboard-page .card h2 { margin-bottom: 10px; font-size: 20px; line-height: 1.3; letter-spacing: 0; text-transform: none; }
 .card p { color: var(--body); font-size: 15px; font-weight: 300; line-height: 1.55; }
 .card .icon {
   width: 40px; height: 40px; margin-bottom: 18px;
@@ -300,13 +280,6 @@ html.js .reveal.in {
   width: 32px; height: 32px; background: var(--canvas); border: 1px solid var(--ink);
   color: var(--ink); display: grid; place-items: center; font-weight: 700; margin-bottom: 16px; font-size: 14px;
 }
-
-/* "What's new in the CLI" changelog list on the dashboard. */
-.changelog { list-style: none; margin: 0; padding: 0; }
-.changelog > li + li { margin-top: 22px; padding-top: 22px; border-top: 1px solid var(--hairline-strong); }
-.changelog .cl-head { display: flex; align-items: center; gap: 10px; }
-.changelog .cl-title { color: var(--ink); font-weight: 600; font-size: 15px; margin-top: 10px; }
-.changelog p { color: var(--body); font-size: 14px; font-weight: 300; line-height: 1.55; margin-top: 6px; }
 
 /* ---------- Pipeline timeline ---------- */
 .pipeline { position: relative; max-width: 720px; margin: 64px auto 0; }
@@ -371,7 +344,6 @@ html.js .reveal.in {
 }
 .tier .name { font-size: 14px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--ink); }
 .tier .price { font-size: 48px; font-weight: 700; color: var(--ink); margin: 16px 0 4px; letter-spacing: -0.5px; }
-.tier .price small { font-size: 14px; color: var(--muted); font-weight: 400; letter-spacing: 0.5px; }
 .tier ul { list-style: none; padding: 0; margin: 24px 0 28px; }
 .tier li { padding: 10px 0 10px 26px; font-size: 15px; font-weight: 300; color: var(--body); position: relative; border-top: 1px solid var(--hairline-strong); }
 .tier li:first-child { border-top: none; }
@@ -461,95 +433,17 @@ html.js .reveal.in {
   border-top: 1px solid var(--hairline-strong); padding-top: 24px;
   display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap;
 }
-.footer-link {
-  color: var(--muted); font-size: 14px; font-weight: 300; letter-spacing: 0;
-  text-transform: none; text-align: left; padding: 0;
-}
-.footer-link:hover { color: var(--ink); }
 .footer-tagline { color: var(--muted); margin-top: 16px; max-width: 300px; font-size: 14px; font-weight: 300; }
-
-/* ---------- Forms / dashboard ---------- */
-label { display: block; font-size: 14px; font-weight: 500; margin: 16px 0 6px; color: var(--body-strong); }
-label .hint { color: var(--muted); font-weight: 300; }
-input[type=text], input[type=password], textarea {
-  width: 100%; height: 48px; padding: 12px 16px; border: 1px solid var(--hairline);
-  border-radius: 0; font-family: var(--font); font-size: 15px; color: var(--ink); background: var(--surface-card);
-}
-textarea { height: auto; min-height: 96px; resize: vertical; font-family: var(--mono); font-size: 13.5px; }
-input:focus, textarea:focus { outline: none; border-color: var(--ink); }
 
 .badge {
   display: inline-flex; align-items: center; gap: 6px; border-radius: 0;
   padding: 5px 12px; font-size: 11px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase;
 }
-.badge-ink { background: var(--surface-elevated); color: var(--ink); }
 .badge-outline { background: transparent; color: var(--body-strong); border: 1px solid var(--hairline); }
-.badge-pro { background: var(--ink); color: var(--canvas); }
-
-.keyfield { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.keyfield code {
-  flex: 1 1 240px; min-width: 0; background: var(--surface-soft); border: 1px solid var(--hairline);
-  padding: 12px 14px; font-family: var(--mono); font-size: 13.5px; color: var(--ink);
-  overflow-x: auto; white-space: nowrap;
-}
-
-.usage-head { display: flex; justify-content: space-between; align-items: baseline; }
-.whatsnew .usage-head { flex-wrap: wrap; column-gap: 12px; }
-.bar { height: 8px; background: var(--surface-elevated); overflow: hidden; margin-top: 14px; }
-.bar-fill { height: 100%; background: var(--accent-blue); width: 0; transition: width 0.5s cubic-bezier(0.16, 1, 0.3, 1); }
-.bar-fill.full { background: var(--error); }
-
-.status { font-size: 14px; margin-top: 10px; min-height: 18px; }
-.status.err { color: var(--error); }
-.status.ok { color: var(--success); }
-
-.dash-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
-.stack > * + * { margin-top: 16px; }
-
-/* Loading skeleton for the dashboard */
-.skeleton { margin-top: 32px; }
-.skeleton .sk {
-  height: 16px; margin-bottom: 14px;
-  background: linear-gradient(90deg, var(--surface-card) 25%, var(--surface-elevated) 50%, var(--surface-card) 75%);
-  background-size: 200% 100%;
-  animation: shimmer 1.4s ease infinite;
-}
-.skeleton .sk.w60 { width: 60%; }
-.skeleton .sk.w40 { width: 40%; }
-.skeleton .sk.w80 { width: 80%; }
-@keyframes shimmer { to { background-position: -200% 0; } }
-@media (prefers-reduced-motion: reduce) { .skeleton .sk { animation: none; } }
-
-.auth-error {
-  display: none; max-width: var(--max); margin: 12px auto 0; padding: 12px 16px;
-  background: var(--surface-soft); border: 1px solid var(--error);
-  color: #ff6b5e; font-size: 14px;
-}
-
-.provider-row { display: flex; align-items: center; gap: 12px; margin-top: 24px; flex-wrap: wrap; }
-.provider-label { color: var(--muted); font-size: 14px; }
-.btn-provider {
-  display: inline-flex; align-items: center; gap: 9px; height: 48px; padding: 0 20px;
-  border: 1px solid var(--hairline); border-radius: 0; background: var(--surface-card); color: var(--ink);
-  font-family: var(--font); font-size: 13px; font-weight: 600; letter-spacing: 0.5px; cursor: pointer;
-  transition: border-color var(--fast);
-}
-.btn-provider:hover { border-color: var(--ink); }
-.btn-provider svg { display: block; }
-
-/* Circular shapes are reserved for functional controls only. */
-.user-avatar {
-  width: 32px; height: 32px; border-radius: 9999px;
-  background: var(--surface-elevated); color: var(--ink); border: 1px solid var(--hairline);
-  display: grid; place-items: center; font-size: 11px; font-weight: 700;
-  cursor: default; user-select: none;
-}
-
 /* ---------- Responsive ---------- */
 @media (max-width: 980px) {
-  /* Below this the hero stacks to one column; the nav links (brand + 6 links +
-     2 buttons) also stop fitting on one 64px row and wrap/clip off-screen, so
-     collapse them here. They remain reachable in the footer. */
+  /* Collapse the nav links when the hero stacks to one column.
+     The install button stays visible and the footer links remain available. */
   .nav .links { display: none; }
   .hero .wrap { grid-template-columns: 1fr; gap: 48px; }
   .hero h1 { font-size: 46px; }
@@ -561,15 +455,13 @@ input:focus, textarea:focus { outline: none; border-color: var(--ink); }
   /* minmax(0, 1fr), not 1fr: a 1fr track can't shrink below its content's
      min-content, so a nowrap child (e.g. an uppercase button label) would
      blow the track past the viewport. minmax(0, …) lets the track shrink. */
-  .grid-3, .grid-2, .tiers, .dash-grid { grid-template-columns: minmax(0, 1fr); }
+  .grid-3, .grid-2, .tiers { grid-template-columns: minmax(0, 1fr); }
   h1, .hero h1 { font-size: 36px; }
   h2 { font-size: 30px; }
   .cta-band h2 { font-size: 30px; }
   .section { padding: 64px 0; }
   .hero { padding: 56px 0 72px; }
   .nav .wrap { gap: 12px; }
-  .nav .right { gap: 10px; }
-  .nav .btn-text { white-space: nowrap; font-size: 11.5px; letter-spacing: 1.2px; }
   .nav .btn-sm { padding: 0 12px; font-size: 11px; letter-spacing: 1px; }
   .brand { font-size: 15px; }
   .terminal-body { min-height: 0; }
@@ -648,9 +540,6 @@ input:focus, textarea:focus { outline: none; border-color: var(--ink); }
 }
 
 @media (max-width: 480px) {
-  /* Keep one clear action in the nav; sign-in stays available in the footer
-     and through the primary CTA. */
-  .nav .right .btn-text { display: none; }
   .nav .wrap { padding: 0 16px; gap: 8px; }
   .brand { font-size: 14px; gap: 8px; }
   .nav .btn-primary.btn-sm { padding: 0 12px; font-size: 10.5px; letter-spacing: 0.5px; }

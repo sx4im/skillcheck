@@ -9,7 +9,6 @@ import { OpenAiCompatClient } from './openai-compat.js';
 import type { LlmClient, ModelInfo, ProviderConfig, ProviderType } from './types.js';
 
 export const DEFAULT_PROVIDER_BASE_URLS: Record<ProviderType, string> = {
-  cloud: 'https://www.skillcheck.page/api',
   nvidia: 'https://integrate.api.nvidia.com/v1',
   openai: 'https://api.openai.com/v1',
   anthropic: 'https://api.anthropic.com/v1',
@@ -22,8 +21,7 @@ export const DEFAULT_PROVIDER_BASE_URLS: Record<ProviderType, string> = {
 // Defaults verified against official provider docs on 2026-09-26. When bumping,
 // keep the cost profile in mind: the CLI makes many calls per run.
 export const DEFAULT_PROVIDER_MODELS: Record<ProviderType, string> = {
-  cloud: 'openai/gpt-oss-120b',
-  nvidia: 'openai/gpt-oss-120b',
+  nvidia: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
   openai: 'gpt-6-sol',
   anthropic: 'claude-opus-5-5',
   gemini: 'gemini-3.8-flash',
@@ -33,7 +31,6 @@ export const DEFAULT_PROVIDER_MODELS: Record<ProviderType, string> = {
 };
 
 export const PROVIDER_NAMES: Record<ProviderType, string> = {
-  cloud: 'Skillcheck Cloud (Hosted)',
   openai: 'OpenAI',
   anthropic: 'Anthropic',
   gemini: 'Google Gemini',
@@ -123,7 +120,7 @@ export function createLlmClient(config: ProviderConfig, options: { defaultHeader
     });
   }
 
-  const sendChatTemplateKwargs = config.provider === 'nvidia' || config.provider === 'cloud';
+  const sendChatTemplateKwargs = config.provider === 'nvidia';
 
   return new OpenAiCompatClient(
     {

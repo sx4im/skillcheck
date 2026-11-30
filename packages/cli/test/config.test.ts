@@ -1,8 +1,10 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { getConfiguredApiUrl, loadUserConfig, normalizeApiUrl, saveUserConfig, userConfigPath } from '../src/config.js';
+import { loadUserConfig, logoutUser, saveUserConfig, userConfigPath } from '../src/config.js';
+
+import { validateEndpoint } from '../src/core/security/endpoint.js';
 
 const originalEnv = { ...process.env };
 
@@ -20,13 +22,8 @@ describe('user config', () => {
     process.env = { ...originalEnv };
   });
 
-  it('normalizes root API URLs to an OpenAI-compatible v1 base URL', () => {
-    expect(normalizeApiUrl('https://api.example.com')).toBe('https://api.example.com/v1');
-    expect(normalizeApiUrl('https://api.example.com/v1/')).toBe('https://api.example.com/v1');
-  });
-
   it('rejects non-http API URLs', () => {
-    expect(() => normalizeApiUrl('ftp://api.example.com')).toThrow(/https/);
+    expect(() => validateEndpoint('ftp://api.example.com')).toThrow(/https/);
   });
 
   it.each([
@@ -39,52 +36,39 @@ describe('user config', () => {
     'https://user:pass@api.example.test/v1',
     'https://api.example.test/v1?key=opaque'
   ])('rejects unsafe endpoints (%s)', (url) => {
-    expect(() => normalizeApiUrl(url)).toThrow(/URL|endpoint/);
+    expect(() => validateEndpoint(url)).toThrow(/URL|endpoint/);
   });
 
   it('permits HTTP loopback for local model servers', () => {
-    expect(normalizeApiUrl('http://127.0.0.1:9786')).toBe('http://127.0.0.1:9786/v1');
-    expect(normalizeApiUrl('http://localhost:9786')).toBe('http://localhost:9786/v1');
+    expect(validateEndpoint('http://127.0.0.1:9786').origin).toBe('http://127.0.0.1:9786');
+    expect(validateEndpoint('http://localhost:9786').origin).toBe('http://localhost:9786');
   });
 
-  it('saves and reads the configured API URL', () => {
+  it('saves and reads a direct provider endpoint', () => {
     isolateConfig();
-    const filePath = saveUserConfig({ apiUrl: 'https://api.example.com/v1' });
+    const filePath = saveUserConfig({ provider: 'openai', providerBaseUrl: 'https://api.example.com/v1' });
 
     expect(filePath).toBe(userConfigPath());
-    expect(loadUserConfig().apiUrl).toBe('https://api.example.com/v1');
-    expect(getConfiguredApiUrl()).toBe('https://api.example.com/v1');
+    expect(loadUserConfig()).toEqual({ provider: 'openai', providerBaseUrl: 'https://api.example.com/v1' });
   });
 
-  it('lets environment override saved config', () => {
+  it('ignores old hosted-only configuration and scrubs its credentials on logout', () => {
     isolateConfig();
-    saveUserConfig({ apiUrl: 'https://saved.example.com/v1' });
-    process.env.SKILLCHECK_API_URL = 'https://env.example.com/v1';
+    writeFileSync(userConfigPath(), JSON.stringify({
+      provider: 'cloud', token: 'legacy-key', apiUrl: 'https://old.example.com/api', graderModel: 'hosted-model'
+    }));
 
-    expect(getConfiguredApiUrl()).toBe('https://env.example.com/v1');
+    expect(loadUserConfig()).toEqual({});
+    logoutUser();
+    expect(JSON.parse(readFileSync(userConfigPath(), 'utf8'))).toEqual({});
   });
 
-  // The old hosts now redirect to www.skillcheck.page, and redirects strip the
-  // Authorization header in Node's fetch, so stale URLs would authenticate as
-  // "no key". They must be migrated, not followed.
-  it('migrates saved configs pointing at the legacy vercel.app host', () => {
+  it('keeps a valid BYOK provider from mixed legacy configuration', () => {
     isolateConfig();
-    saveUserConfig({ apiUrl: 'https://dashboard-skillcheck.vercel.app/api' });
+    writeFileSync(userConfigPath(), JSON.stringify({
+      provider: 'groq', providerKey: 'test-groq-key', token: 'legacy-key', apiUrl: 'https://old.example.com/api'
+    }));
 
-    expect(getConfiguredApiUrl()).toBe('https://www.skillcheck.page/api');
-  });
-
-  it('migrates the apex domain to www (apex redirects too)', () => {
-    isolateConfig();
-    process.env.SKILLCHECK_API_URL = 'https://skillcheck.page/api';
-
-    expect(getConfiguredApiUrl()).toBe('https://www.skillcheck.page/api');
-  });
-
-  it('leaves self-hosted URLs untouched', () => {
-    isolateConfig();
-    saveUserConfig({ apiUrl: 'https://my-fork.vercel.app/api' });
-
-    expect(getConfiguredApiUrl()).toBe('https://my-fork.vercel.app/api');
+    expect(loadUserConfig()).toEqual({ provider: 'groq', providerKey: 'test-groq-key' });
   });
 });

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { main, parseCheckOptions, parseEvalOptions } from '../src/cli.js';
 import { loadUserConfig, logoutUser, saveUserConfig } from '../src/config.js';
-import { formatFatalError, formatResultCard, validateSkillInput } from '../src/ui.js';
+import { formatResultCard, validateSkillInput } from '../src/ui.js';
 import { currentVersion, isNewerVersion } from '../src/update.js';
 
 describe('friendly CLI check command', () => {
@@ -272,53 +272,24 @@ describe('help', () => {
 
 describe('logout', () => {
   let prevConfigDir: string | undefined;
-  let prevToken: string | undefined;
-
   beforeEach(async () => {
     prevConfigDir = process.env.SKILLCHECK_CONFIG_DIR;
-    prevToken = process.env.SKILLCHECK_TOKEN;
-    delete process.env.SKILLCHECK_TOKEN;
     process.env.SKILLCHECK_CONFIG_DIR = await mkdtemp(path.join(tmpdir(), 'skillcheck-logout-'));
   });
 
   afterEach(() => {
     if (prevConfigDir === undefined) delete process.env.SKILLCHECK_CONFIG_DIR;
     else process.env.SKILLCHECK_CONFIG_DIR = prevConfigDir;
-    if (prevToken === undefined) delete process.env.SKILLCHECK_TOKEN;
-    else process.env.SKILLCHECK_TOKEN = prevToken;
   });
 
-  it('removes a saved key but keeps a custom apiUrl', () => {
-    saveUserConfig({ apiUrl: 'https://example.test/api', token: 'chk_live_seed' });
-    const result = logoutUser();
-    expect(result.removed).toBe(true);
-    expect(result.envOverride).toBe(false);
-    expect(loadUserConfig()).toEqual({ apiUrl: 'https://example.test/api' });
+  it('removes the saved provider key and retains non-secret settings', () => {
+    saveUserConfig({ provider: 'openai', providerBaseUrl: 'https://example.test/v1', providerKey: 'test-provider-key' });
+    expect(logoutUser().removed).toBe(true);
+    expect(loadUserConfig()).toEqual({ provider: 'openai', providerBaseUrl: 'https://example.test/v1' });
   });
 
   it('reports nothing to remove when no key is saved', () => {
     expect(logoutUser().removed).toBe(false);
-  });
-
-  it('flags an env-var key that logout cannot clear', () => {
-    saveUserConfig({ token: 'chk_live_seed' });
-    process.env.SKILLCHECK_TOKEN = 'chk_live_env';
-    expect(logoutUser().envOverride).toBe(true);
-  });
-});
-
-describe('quota upsell', () => {
-  it('shows the pricing link when a run is refused for quota', () => {
-    const error = Object.assign(new Error("You've used all 10 free Skillcheck runs."), { status: 402 });
-    const message = formatFatalError(error);
-    expect(message).toContain('Out of free runs');
-    expect(message).toContain('#pricing');
-  });
-
-  it('keeps the generic failure message for non-quota errors', () => {
-    const message = formatFatalError(new Error('Some other failure'));
-    expect(message).toContain('Skillcheck stopped');
-    expect(message).not.toContain('#pricing');
   });
 });
 

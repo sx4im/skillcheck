@@ -1,4 +1,4 @@
-const providerTypes = ['cloud', 'nvidia', 'openai', 'anthropic', 'gemini', 'groq', 'mistral', 'openrouter'] as const;
+const providerTypes = ['nvidia', 'openai', 'anthropic', 'gemini', 'groq', 'mistral', 'openrouter'] as const;
 export type ProviderType = typeof providerTypes[number];
 
 export function isProviderType(value: unknown): value is ProviderType {

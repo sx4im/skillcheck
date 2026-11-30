@@ -1,7 +1,6 @@
 import { singleLine } from '../core/security/output.js';
 import process from 'node:process';
 import { createInterface } from 'node:readline/promises';
-import { cloudPricingUrl } from '../config.js';
 import { SYM, padDisplay, paint } from './theme.js';
 import { CancelledError, drawLines, readKey, visibleWindow, withRawMode, wrapIndex } from './picker.js';
 
@@ -69,54 +68,8 @@ export async function promptSecret(question: string): Promise<string> {
   });
 }
 
-export function printSetupIntro(webUrl: string): void {
-  console.log(`${paint.accent(SYM.diamond)} ${paint.bold('Connect your free account')} ${paint.dim('(about 30 seconds)')}\n`);
-  console.log(`  ${paint.bold('1.')} Open this page in your web browser:`);
-  console.log(`     ${paint.accent(singleLine(webUrl))}`);
-  console.log(`  ${paint.bold('2.')} Sign in with Google or GitHub ${paint.dim('— free, includes 10 checks')}`);
-  console.log(`  ${paint.bold('3.')} Copy your key ${paint.dim('(it starts with')} ${paint.ok('chk_live_')}${paint.dim(')')}`);
-  console.log(`  ${paint.bold('4.')} Paste it below — input stays hidden.\n`);
-}
-
 export function printKeyChecking(): void {
   process.stdout.write(`${paint.dim('Verifying your key…')} `);
-}
-
-export function printKeyVerified(info: { plan?: string; runsUsed?: number; runsLimit?: number | null }, savedPath: string): void {
-  const plan = info.plan === 'pro' ? 'Pro' : 'Free';
-  const limited = !(info.runsLimit === null || info.runsLimit === undefined);
-  const left = limited ? Math.max(0, (info.runsLimit as number) - (info.runsUsed ?? 0)) : null;
-  let usage = '';
-  if (!limited && info.plan === 'pro') {
-    usage = ` ${SYM.dot} unlimited runs`;
-  } else if (left !== null) {
-    usage = ` ${SYM.dot} ${left} of ${info.runsLimit} runs left`;
-  }
-  console.log(paint.ok('verified.'));
-  console.log(`${paint.ok(SYM.tick)} ${paint.bold("You're all set!")} ${paint.dim(`${singleLine(plan)} plan${usage}`)}`);
-  console.log(`${paint.dim('Key saved to')} ${singleLine(savedPath)}`);
-  if (left !== null && left <= 0) {
-    console.log('');
-  } else if (left !== null && left <= 2) {
-    console.log(`${paint.warn(`Only ${left} free run${left === 1 ? '' : 's'} left.`)} ${paint.dim('Get more at')} ${paint.bold(cloudPricingUrl())}`);
-  }
-  console.log('');
-}
-
-export function printKeyRejected(message: string, webUrl: string): void {
-  console.log(paint.err('not accepted.'));
-  console.log(`${paint.err(SYM.cross)} ${singleLine(message)}`);
-  console.log(`${paint.dim('Get a fresh key at')} ${paint.bold(singleLine(webUrl))}\n`);
-}
-
-export function printKeyUnreachable(message: string): void {
-  console.log(paint.warn('could not reach Skillcheck Cloud.'));
-  console.log(`${paint.dim(singleLine(message))}`);
-  console.log(`${paint.dim('Check your connection and try again, or press Ctrl+C to cancel.')}\n`);
-}
-
-export function printKeyPromptHint(webUrl: string): void {
-  console.log(`${paint.dim('Paste the key from')} ${paint.bold(singleLine(webUrl))}\n`);
 }
 
 interface EffortLevel {

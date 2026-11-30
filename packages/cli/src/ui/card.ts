@@ -1,7 +1,6 @@
-import { CancelledError, SkillcheckError } from '../errors.js';
+import { CancelledError } from '../errors.js';
 import { sanitizeTerminal, singleLine } from '../core/security/output.js';
 import process from 'node:process';
-import { cloudPricingUrl } from '../config.js';
 import { LOW_SAMPLE_TASK_THRESHOLD, type EvalResult, type ExplainTask } from '../eval.js';
 import { exitOnInterrupt } from './terminal.js';
 import { BOX, SYM, epaint, layoutWidth, padDisplay, paint, truncateDisplay, wrapText } from './theme.js';
@@ -222,49 +221,13 @@ export async function printResultCard(result: EvalResult, outputPath?: string): 
   console.log(cardEdge(geometry, 'bottom'));
 }
 
-export function formatQuotaUpsell(): string {
-  const geometry = cardGeometry();
-  const lines = [
-    cardEdge(geometry, 'top'),
-    cardRow(geometry, paint.bold("You've used all your free Skillcheck runs.")),
-    cardRow(geometry, paint.dim('Thanks for trying Skillcheck! To keep checking')),
-    cardRow(geometry, paint.dim('skills, upgrade to the Pro plan:')),
-    cardRow(geometry, ''),
-    cardRow(geometry, `  ${paint.bold(truncateDisplay(cloudPricingUrl(), geometry.content - 2))}`),
-    cardEdge(geometry, 'bottom')
-  ];
-  return lines.join('\n');
-}
-
-function isQuotaError(error: unknown): boolean {
-  const raw = error instanceof Error ? error.message : String(error);
-  const status =
-    typeof error === 'object' && error !== null && 'status' in error
-      ? (error as { status?: unknown }).status
-      : undefined;
-  return status === 402 || /quota[_ ]?exceeded|payment required|free .*runs|used all|\b402\b/i.test(raw);
-}
-
 export function sanitizeCliError(error: unknown): string {
-  const raw = sanitizeTerminal(error instanceof Error ? error.message : String(error));
-  if (error instanceof SkillcheckError) return raw;
-  if (/quota[_ ]?exceeded|payment required|free .*runs|\b402\b/i.test(raw)) {
-    return raw.replace(/^\d+\s+/, '').replace(/NVIDIA(?:[_ -]?NIM)?/gi, 'Skillcheck Cloud');
-  }
-  if (/api[_ -]?key|credential|unauthorized|authentication|401/i.test(raw)) {
-    return 'Skillcheck Cloud is not connected for this workspace. Please try again later or contact the workspace owner.';
-  }
-  return raw
-    .replace(/NVIDIA(?:[_ -]?(?:NIM|API_KEY))?/gi, 'Skillcheck Cloud')
-    .replace(/API[_ -]?KEY/gi, 'credential');
+  return sanitizeTerminal(error instanceof Error ? error.message : String(error));
 }
 
 export function formatFatalError(error: unknown): string {
   if (error instanceof CancelledError) {
     return epaint.dim(error.message);
-  }
-  if (isQuotaError(error)) {
-    return `${epaint.warn(`${SYM.diamond} Out of free runs`)}\n${formatQuotaUpsell()}`;
   }
   const message = sanitizeCliError(error);
   const body = message
@@ -295,16 +258,9 @@ export function printUpdateFailed(): void {
   console.log(`${paint.warn('Could not update automatically.')} ${paint.dim('Run')} ${paint.bold('npm install -g @sx4im/skillcheck@latest')} ${paint.dim('yourself.')}\n`);
 }
 
-export function printLogout(result: { removed: boolean; envOverride: boolean; path: string }): void {
-  if (result.removed) {
-    console.log(`${paint.ok(SYM.tick)} ${paint.bold('Signed out.')} ${paint.dim('Your saved API key was removed.')}`);
-  } else {
-    console.log(`${paint.dim('You were already signed out — no saved API key to remove.')}`);
-  }
-  if (result.envOverride) {
-    console.log(
-      `${paint.warn('Note:')} ${paint.dim('a key is still set via SKILLCHECK_TOKEN in your environment; unset it to fully sign out.')}`
-    );
-  }
-  console.log(`${paint.dim('Sign in again any time with')} ${paint.bold('skillcheck setup')}${paint.dim('.')}`);
+export function printLogout(result: { removed: boolean }): void {
+  console.log(result.removed
+    ? `${paint.ok(SYM.tick)} Saved provider API key removed.`
+    : 'No saved provider API key to remove.');
+  console.log(`Run ${paint.bold('skillcheck setup')} to connect a provider again.`);
 }
