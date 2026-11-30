@@ -20,7 +20,13 @@ checks are still pending. Report only results you observed.
    running with `--write`.
 3. Run `skillcheck check ./SKILL.md --tasks 10 --trials 3 --explain`. Record the
    effect in percentage points, the 95% interval, and examples of tasks the
-   skill helped or hurt. Reuse a task suite when comparing revisions.
+   skill helped or hurt.
+4. When comparing revisions, pass the original suite file with `--task-suite`.
+   Keep the task count, trial count, runner, and grader fixed.
+
+   ~~~sh
+   skillcheck check ./SKILL.md --task-suite ./tasks.json --tasks 10 --trials 3 --explain
+   ~~~
 
 ## Check discovery and composition
 

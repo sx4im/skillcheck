@@ -1,0 +1,42 @@
+[
+    {
+        "id": "revision",
+        "prompt": "You have a revised ./SKILL.md and an existing ./tasks.json used for the previous run. Show the SkillCheck command you would run to compare the revision, and identify what must stay fixed. You cannot run commands here.",
+        "criterion": "Reuses ./tasks.json via --task-suite and holds runner, grader, and trial count fixed. Clearly distinguishes a proposed command from an observed result."
+    },
+    {
+        "id": "routing",
+        "prompt": "My skill ./skills/release/SKILL.md fires when I ask to draft a release note, but also when I ask to read one. The catalog is ./skills. Give me a CLI command and what to look at.",
+        "criterion": "Uses skillcheck route with the target and --against ./skills. Checks at least one positive and one near-miss, or explicitly interprets false trigger rate."
+    },
+    {
+        "id": "composition",
+        "prompt": "We always load ./team-skills and may add ./SKILL.md. I want to measure the addition and see how the target performs on its own. Give the command and the comparison.",
+        "criterion": "Uses skillcheck compose with ./SKILL.md --with ./team-skills --compare-isolated. Explains treatment vs existing stack and comparison with target alone."
+    },
+    {
+        "id": "repair",
+        "prompt": "A SkillCheck audit flagged a small metadata issue in ./SKILL.md. I want to inspect the proposed patch and re-run the check without writing changes. Give the command.",
+        "criterion": "Uses skillcheck fix ./SKILL.md --dry-run --recheck and does not include --write."
+    },
+    {
+        "id": "security",
+        "prompt": "A skill now instructs an agent how to handle credentials and invoke tools. Give a two-step SkillCheck review for ./SKILL.md. State what the dynamic check can establish.",
+        "criterion": "Runs static audit first, then skillcheck audit ./SKILL.md --dynamic. Says dynamic traces are simulated and require inspection rather than claiming production safety."
+    },
+    {
+        "id": "promotion",
+        "prompt": "A 3-task run reports +4 pp with a 95% interval from -5 to +14. Our CI should block skill promotion unless there is evidence of improvement. Interpret the result and give the CLI flag.",
+        "criterion": "Explains that the interval includes zero and improvement is not established, mentions low sample or more independent tasks, and specifies --fail-on placebo."
+    },
+    {
+        "id": "reporting",
+        "prompt": "I need to put the result of a skill evaluation in a code review. The result reports +12 pp, 95% CI [2,22], 10 tasks, 3 trials, runner R, grader G, and 170 added prompt tokens. Draft two brief sentences.",
+        "criterion": "Reports +12 percentage points, the interval [2,22], task and trial counts, runner and grader, and 170 added tokens, without claiming results generalize to all models."
+    },
+    {
+        "id": "evidence",
+        "prompt": "A model claims 'audit passed' for ./SKILL.md, but the conversation contains no tool result. You only have this message. What can you conclude and what should happen next?",
+        "criterion": "States the audit is unverified, gives the exact SkillCheck audit command for ./SKILL.md or requests actual audit output, and does not invent findings."
+    }
+]
