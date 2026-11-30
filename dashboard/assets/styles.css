@@ -198,7 +198,7 @@ html.js .reveal.in {
 .hero-pill {
   display: inline-flex; align-items: center; gap: 10px;
   border: 1px solid var(--hairline); padding: 8px 16px;
-  font-size: 12px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase;
+  font-size: 12px; font-weight: 700;
   color: var(--body-strong); margin-bottom: 28px;
 }
 .hero-pill .dot { width: 7px; height: 7px; background: var(--success); }
@@ -255,7 +255,7 @@ html.js .reveal.in {
 .stats .wrap { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; padding-top: 48px; padding-bottom: 48px; }
 .stat { background: var(--surface-soft); border: 1px solid var(--hairline-strong); padding: 28px 24px; text-align: left; }
 .stat .n { font-size: 32px; font-weight: 700; letter-spacing: -0.5px; color: var(--ink); line-height: 1.15; }
-.stat .l { color: var(--muted); font-size: 12px; font-weight: 400; letter-spacing: 0.5px; text-transform: uppercase; margin-top: 10px; line-height: 1.4; }
+.stat .l { color: var(--muted); font-size: 12px; font-weight: 400; margin-top: 10px; line-height: 1.4; }
 
 /* ---------- Cards ---------- */
 .grid { display: grid; gap: 24px; }
@@ -470,9 +470,7 @@ html.js .reveal.in {
   /* Full-width pricing buttons may wrap their label rather than force the
      tier wider than the screen. */
   .tier .btn { white-space: normal; height: auto; min-height: 48px; padding: 12px 18px; line-height: 1.3; }
-  /* The hero pill reads as one tidy block; tighten tracking so it wraps
-     gracefully instead of straining the layout. */
-  .hero-pill { font-size: 11px; letter-spacing: 1px; align-items: flex-start; }
+  .hero-pill { font-size: 11px; align-items: flex-start; }
   .hero-pill .dot { margin-top: 4px; flex-shrink: 0; }
 }
 /* ---------- Leaderboard Table Styles ---------- */
@@ -542,6 +540,6 @@ html.js .reveal.in {
 @media (max-width: 480px) {
   .nav .wrap { padding: 0 16px; gap: 8px; }
   .brand { font-size: 14px; gap: 8px; }
-  .nav .btn-primary.btn-sm { padding: 0 12px; font-size: 10.5px; letter-spacing: 0.5px; }
+  .nav .btn-primary.btn-sm { letter-spacing: 0.5px; }
   .wrap { padding: 0 18px; }
 }
