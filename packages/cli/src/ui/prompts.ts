@@ -1,8 +1,9 @@
 import { singleLine } from '../core/security/output.js';
 import process from 'node:process';
 import { createInterface } from 'node:readline/promises';
-import { SYM, padDisplay, paint } from './theme.js';
-import { CancelledError, drawLines, readKey, visibleWindow, withRawMode, wrapIndex } from './picker.js';
+import { SYM, padDisplay, paint, truncateDisplay, visibleWidth } from './theme.js';
+import { CancelledError, visibleWindow, wrapIndex } from './picker.js';
+import { clearFrame, drawLines, terminalColumns, withRawMode } from './terminal.js';
 
 export async function promptText(question: string): Promise<string> {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
@@ -26,8 +27,10 @@ export async function promptSecret(question: string): Promise<string> {
     let value = '';
 
     const render = () => {
-      const masked = '•'.repeat(Math.min(value.length, 48));
-      process.stdout.write(`\r\x1b[2K${question}${paint.dim(masked)}`);
+      const width = Math.max(1, terminalColumns(process.stdout) - 1);
+      const label = visibleWidth(question) <= width ? question : truncateDisplay('API key: ', width);
+      const masked = '•'.repeat(Math.min(value.length, 48, width - visibleWidth(label)));
+      process.stdout.write(`\r\x1b[2K${label}${paint.dim(masked)}`);
     };
 
     const settle = (error?: Error) => {
@@ -137,46 +140,77 @@ function effortMenuLines(selected: number, eyebrow: string): string[] {
 export async function runMenuSelectionLoop(
   itemCount: number,
   initialIndex: number,
-  render: (selected: number) => string[],
+  render: (selected: number, query?: string) => string[],
   options?: {
     cancelOnQ?: boolean;
     onInput?: (input: string) => number | undefined;
+    filter?: (query: string) => number;
   }
 ): Promise<number> {
   let selected = initialIndex;
-  let painted = false;
+  let available = itemCount;
+  let query: string | undefined;
+  let frameRows = 0;
   const draw = () => {
-    painted = drawLines(render(selected), painted);
+    frameRows = drawLines(render(selected, query), frameRows);
+  };
+  const applyFilter = (text?: string) => {
+    query = text;
+    available = options?.filter?.(query ?? '') ?? itemCount;
+    selected = 0;
+    draw();
   };
 
-  await withRawMode(async () => {
-    draw();
-    for (;;) {
-      const { input, key } = await readKey();
-      if (key.ctrl && key.name === 'c') {
-        throw new CancelledError('Selection cancelled.');
+  await withRawMode(async (readKey) => {
+    try {
+      draw();
+      for (;;) {
+        const { input, key } = await readKey();
+        if (key.ctrl && key.name === 'c') {
+          throw new CancelledError('Selection cancelled.');
+        }
+        if (options?.cancelOnQ && query === undefined && input === 'q') {
+          throw new CancelledError('Selection cancelled.');
+        }
+        if (options?.filter) {
+          if (query === undefined && input === '/') {
+            applyFilter('');
+            continue;
+          }
+          if (query !== undefined) {
+            if (key.name === 'escape') {
+              applyFilter();
+              continue;
+            }
+            if (key.name === 'backspace') {
+              applyFilter(query.slice(0, -1));
+              continue;
+            }
+            if (!key.ctrl && input && /^[\p{L}\p{N}_ .:/+-]+$/u.test(input)) {
+              applyFilter(query + input);
+              continue;
+            }
+          }
+        }
+        if (available === 0) continue;
+        const up = key.name === 'up' || (query === undefined && input === 'k');
+        const down = key.name === 'down' || (query === undefined && input === 'j');
+        if (up || down) {
+          selected = wrapIndex(selected, up ? -1 : 1, available);
+          draw();
+          continue;
+        }
+        const jump = query === undefined ? options?.onInput?.(input) : undefined;
+        if (jump !== undefined) {
+          selected = jump;
+          break;
+        }
+        if (key.name === 'return') {
+          break;
+        }
       }
-      if (options?.cancelOnQ && input === 'q') {
-        throw new CancelledError('Selection cancelled.');
-      }
-      if (key.name === 'up' || input === 'k') {
-        selected = wrapIndex(selected, -1, itemCount);
-        draw();
-        continue;
-      }
-      if (key.name === 'down' || input === 'j') {
-        selected = wrapIndex(selected, 1, itemCount);
-        draw();
-        continue;
-      }
-      const jump = options?.onInput?.(input);
-      if (jump !== undefined) {
-        selected = jump;
-        break;
-      }
-      if (key.name === 'return') {
-        break;
-      }
+    } finally {
+      clearFrame(frameRows);
     }
   });
 
@@ -203,7 +237,6 @@ export async function selectEffort(eyebrow = 'Step 2 of 2'): Promise<EffortChoic
 
   const chosen = EFFORT_LEVELS[selected]!;
   const choice = effortChoice(chosen);
-  process.stdout.write(`\x1b[${effortMenuLines(selected, eyebrow).length}A\x1b[0J`);
   const scope = `${chosen.tasks} tasks × ${chosen.trials} trial${chosen.trials > 1 ? 's' : ''}`;
   console.log(`  ${paint.ok(SYM.tick)} ${paint.bold('Effort')}      ${singleLine(chosen.name)} ${paint.dim(`${SYM.dot} ${scope}`)} ${paint.accent(`[${choice.estimate}]`)}\n`);
   return choice;
@@ -219,24 +252,35 @@ export interface MenuOption<T = string> {
 export async function selectMenuOption<T = string>(
   title: string,
   subtitle: string,
-  options: MenuOption<T>[]
+  options: MenuOption<T>[],
+  settings?: { searchable: boolean }
 ): Promise<T> {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
     return options[0]!.value;
   }
 
-  const renderLines = (selected: number): string[] => {
+  let matching = options;
+  const filter = (query: string): number => {
+    const needle = query.trim().toLowerCase();
+    matching = needle ? options.filter(({ name }) => name.toLowerCase().includes(needle)) : options;
+    return matching.length;
+  };
+  const renderLines = (selected: number, query?: string): string[] => {
     const lines: string[] = [];
     lines.push(`  ${paint.accent(SYM.diamond)} ${paint.bold(title)}`);
     if (subtitle) {
       lines.push(`  ${paint.dim(subtitle)}`);
     }
+    if (query !== undefined) {
+      lines.push(`  ${paint.accent('Search')} ${paint.bold(singleLine(query))} ${paint.dim(`${SYM.dot} ${matching.length} matches`)}`);
+    }
     lines.push('');
 
-    const maxLines = 12;
-    const window = visibleWindow(options, selected, maxLines);
+    const maxLines = Math.max(1, Math.min(12, (process.stdout.rows || 24) - 8));
+    const window = visibleWindow(matching, selected, maxLines);
     const offset = window.offset;
     const visible = window.items;
+    if (matching.length === 0) lines.push(`  ${paint.dim('No matches')}`);
 
     if (offset > 0) {
       lines.push(`    ${paint.dim(`↑ ${offset} more`)}`);
@@ -248,16 +292,17 @@ export async function selectMenuOption<T = string>(
       const pointer = active ? paint.accent(SYM.pointer) : ' ';
       const name = active ? paint.bold(singleLine(option.name)) : paint.dim(singleLine(option.name));
       const blurb = option.blurb ? ` ${paint.dim(`(${option.blurb})`)}` : '';
-      lines.push(`  ${pointer} ${padDisplay(name, 28)}${blurb}`);
+      lines.push(`  ${pointer} ${blurb ? padDisplay(name, 28) + blurb : name}`);
     }
 
-    const below = options.length - (offset + visible.length);
+    const below = matching.length - (offset + visible.length);
     if (below > 0) {
       lines.push(`    ${paint.dim(`↓ ${below} more`)}`);
     }
 
     lines.push('');
-    lines.push(`  ${paint.dim(`↑/↓ move ${SYM.dot} Enter choose`)}`);
+    const searchHelp = query !== undefined ? ` ${SYM.dot} Esc clear search` : settings?.searchable ? ` ${SYM.dot} / search` : '';
+    lines.push(`  ${paint.dim(`↑/↓ move ${SYM.dot} Enter choose${searchHelp}`)}`);
     return lines;
   };
 
@@ -267,6 +312,7 @@ export async function selectMenuOption<T = string>(
     renderLines,
     {
       cancelOnQ: true,
+      filter: settings?.searchable ? filter : undefined,
       onInput: (input) => {
         const jump = options.findIndex((opt) => opt.key === input);
         return jump === -1 ? undefined : jump;
@@ -274,9 +320,7 @@ export async function selectMenuOption<T = string>(
     }
   );
 
-  const lines = renderLines(selected);
-  process.stdout.write(`\x1b[${lines.length}A\x1b[0J`);
-  const chosen = options[selected]!;
+  const chosen = matching[selected]!;
   console.log(`  ${paint.ok(SYM.tick)} ${paint.bold(title)}  ${singleLine(chosen.name)}\n`);
   return chosen.value;
 }

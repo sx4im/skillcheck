@@ -69,18 +69,17 @@ export async function runWatch(options: WatchOptions): Promise<void> {
   console.log(`  ${paint.accent('◆')} ${paint.bold('Skillcheck Watch Mode')} ${paint.dim(`(monitoring ${singleLine(path.basename(fullPath))})`)}`);
   console.log(`  ${paint.dim(`Press ${paint.bold('r')} to re-run manually ${SYM.dot} Press ${paint.bold('q')} or ${paint.bold('Ctrl+C')} to exit`)}\n`);
 
-  let running = false;
-  let reRunQueued = false;
+  let activeRun: { progress: ReturnType<typeof startProgress>; queued: boolean } | undefined;
   const executeEval = async (reason = 'Initial run'): Promise<void> => {
-    if (running) {
-      reRunQueued = true;
+    if (activeRun) {
+      activeRun.queued = true;
       return;
     }
-    running = true;
 
     try {
       console.log(`\n  ${paint.accent(SYM.pointer)} ${paint.bold(reason)} · ${tasks} tasks × ${trials} trials`);
       const progress = startProgress();
+      activeRun = { progress, queued: false };
       const result = await evalSkill({
         inputPath: fullPath,
         tasks,
@@ -88,25 +87,23 @@ export async function runWatch(options: WatchOptions): Promise<void> {
         mode: 'forced',
         concurrency: 4,
         saveArtifacts: false,
-        onProgress: progress ? (event) => progress.update(event) : undefined
+        onProgress: (event) => progress.update(event)
       });
-      progress?.finish();
+      progress.finish();
       await printResultCard(result);
     } catch (err) {
+      activeRun?.progress.fail();
       console.error(`  ${paint.err(SYM.cross)} ${sanitizeTerminal(err instanceof Error ? err.message : String(err))}`);
     } finally {
-      running = false;
-      if (reRunQueued) {
-        reRunQueued = false;
+      const queued = activeRun?.queued;
+      activeRun = undefined;
+      if (queued) {
         await executeEval('Re-evaluating queued changes');
       } else {
         console.log(`\n  ${paint.dim(`Watching for changes in ${singleLine(path.basename(fullPath))}...`)}`);
       }
     }
   };
-
-  // Run initial evaluation
-  await executeEval('Initial evaluation');
 
   const onFileChange = createDebouncedWatcher(async () => {
     let newContent = '';
@@ -157,6 +154,7 @@ export async function runWatch(options: WatchOptions): Promise<void> {
   }
 
   const cleanup = () => {
+    activeRun?.progress.fail();
     watcher.close();
     if (stdinIsTty) {
       process.stdin.removeListener('data', onKeypress);
@@ -171,4 +169,5 @@ export async function runWatch(options: WatchOptions): Promise<void> {
   };
 
   process.once('SIGINT', cleanup);
+  await executeEval('Initial evaluation');
 }

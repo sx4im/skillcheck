@@ -1,20 +1,13 @@
 import process from 'node:process';
-import { exitOnInterrupt } from './terminal.js';
-import { SPINNER_FRAMES, SYM, epaint } from './theme.js';
+import { exitOnInterrupt, terminalColumns } from './terminal.js';
+import { SPINNER_FRAMES, SYM, epaint, truncateDisplay, visibleWidth } from './theme.js';
 import type { ProgressPhase, ProgressUpdate } from '../types.js';
 
-const ACTIVE_PHASE_LABELS: Record<ProgressPhase, string> = {
-  generating: 'Generating evaluation tasks',
-  running: 'Running trials',
-  grading: 'Grading outputs',
-  scoring: 'Scoring results'
-};
-
-const DONE_PHASE_LABELS: Record<ProgressPhase, string> = {
-  generating: 'Evaluation tasks ready',
-  running: 'Trials complete',
-  grading: 'Grading complete',
-  scoring: 'Results scored'
+const PHASE_LABELS: Record<ProgressPhase, { active: string; done: string; short: string }> = {
+  generating: { active: 'Generating evaluation tasks', done: 'Evaluation tasks ready', short: 'Tasks' },
+  running: { active: 'Running trials', done: 'Trials complete', short: 'Trials' },
+  grading: { active: 'Grading outputs', done: 'Grading complete', short: 'Grading' },
+  scoring: { active: 'Scoring results', done: 'Results scored', short: 'Scoring' }
 };
 
 export function formatElapsed(ms: number): string {
@@ -61,29 +54,31 @@ export function startProgress(): ProgressController {
       typeof update.total === 'number' && update.total > 0 && (update.phase === 'running' || update.phase === 'grading')
         ? ` (${update.total}/${update.total})`
         : '';
-    return `${epaint.ok(SYM.tick)} ${DONE_PHASE_LABELS[update.phase]}${epaint.dim(`${count} ${SYM.dot} ${formatElapsed(duration)}`)}`;
+    return `${epaint.ok(SYM.tick)} ${PHASE_LABELS[update.phase].done}${epaint.dim(`${count} ${SYM.dot} ${formatElapsed(duration)}`)}`;
   };
 
   if (!stream.isTTY) {
     let lastPhase: ProgressPhase | undefined;
     return {
       update: (event) => {
-        if (event.phase !== lastPhase) {
+        if (!settled && event.phase !== lastPhase) {
           lastPhase = event.phase;
-          stream.write(`${SYM.dot} ${ACTIVE_PHASE_LABELS[event.phase]}\n`);
+          stream.write(`${SYM.dot} ${PHASE_LABELS[event.phase].active}\n`);
         }
       },
       finish: () => {
+        if (settled) return;
+        settled = true;
         stream.write(`${SYM.tick} Analysis complete ${SYM.dot} ${formatElapsed(Date.now() - startedAt)}\n`);
       },
-      fail: () => undefined
+      fail: () => { settled = true; }
     };
   }
 
   let frame = 0;
   const render = () => {
     const spinner = epaint.accent(SPINNER_FRAMES[frame % SPINNER_FRAMES.length]!);
-    const label = epaint.bold(ACTIVE_PHASE_LABELS[current.phase]);
+    const labels = PHASE_LABELS[current.phase];
     const counted = typeof current.completed === 'number' && typeof current.total === 'number' && current.total > 0;
     const pct = counted ? Math.floor((current.completed! / current.total!) * 100) : 0;
     const hasDual =
@@ -94,15 +89,25 @@ export function startProgress(): ProgressController {
     const armTotal = Math.floor((current.total ?? 0) / 2);
 
     let bar: string;
+    let counts = '';
     if (hasDual && armTotal > 0) {
       bar = ` ${formatDualArmBar(current.withSkillCompleted!, current.noSkillCompleted!, armTotal, 6)}`;
+      counts = ` A:${current.withSkillCompleted}/${armTotal} B:${current.noSkillCompleted}/${armTotal}`;
     } else if (counted) {
       bar = ` ${formatProgressBar(current.completed!, current.total!)} ${epaint.dim(`${current.completed}/${current.total} (${pct}%)`)}`;
+      counts = ` ${current.completed}/${current.total}`;
     } else {
       bar = ` ${indeterminateBar(frame)}`;
     }
     const elapsed = epaint.dim(` ${SYM.dot} ${formatElapsed(Date.now() - startedAt)}`);
-    stream.write(`\r\x1b[2K${spinner} ${label}${bar}${elapsed}`);
+    const width = Math.max(1, terminalColumns(stream) - 1);
+    let line = `${spinner} ${epaint.bold(labels.active)}${bar}${elapsed}`;
+    if (visibleWidth(line) > width) {
+      const compact = `${spinner} ${epaint.bold(labels.short)}${counts}`;
+      const timed = compact + elapsed;
+      line = visibleWidth(timed) <= width ? timed : truncateDisplay(compact, width);
+    }
+    stream.write(`\r\x1b[2K${line}`);
   };
 
   const timer = setInterval(() => {
@@ -114,13 +119,12 @@ export function startProgress(): ProgressController {
     clearInterval(timer);
     stream.write('\r\x1b[2K\x1b[?25h');
   });
-  const cleanup = () => {
-    if (settled) {
-      return;
-    }
+  const settle = (): boolean => {
+    if (settled) return false;
     settled = true;
     clearInterval(timer);
     unregisterInterrupt();
+    return true;
   };
 
   stream.write('\x1b[?25l');
@@ -128,6 +132,7 @@ export function startProgress(): ProgressController {
 
   return {
     update: (event: ProgressUpdate) => {
+      if (settled) return;
       if (event.phase !== current.phase) {
         const now = Date.now();
         if (current.phase !== 'scoring') {
@@ -139,13 +144,13 @@ export function startProgress(): ProgressController {
       render();
     },
     finish: () => {
-      cleanup();
+      if (!settle()) return;
       stream.write(`\r\x1b[2K${epaint.ok(SYM.tick)} ${epaint.bold('Analysis complete')} ${epaint.dim(`${SYM.dot} ${formatElapsed(Date.now() - startedAt)}`)}\n\x1b[?25h`);
     },
     fail: () => {
-      cleanup();
+      if (!settle()) return;
       stream.write(
-        `\r\x1b[2K${epaint.err(SYM.cross)} ${epaint.dim(`Stopped while ${ACTIVE_PHASE_LABELS[current.phase].toLowerCase()} ${SYM.dot} ${formatElapsed(Date.now() - startedAt)}`)}\n\x1b[?25h`
+        `\r\x1b[2K${epaint.err(SYM.cross)} ${epaint.dim(`Stopped while ${PHASE_LABELS[current.phase].active.toLowerCase()} ${SYM.dot} ${formatElapsed(Date.now() - startedAt)}`)}\n\x1b[?25h`
       );
     }
   };

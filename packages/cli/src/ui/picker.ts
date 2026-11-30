@@ -4,8 +4,7 @@ import { directoryHasMarkdown, isMarkdownFile, supportedSkillFilesText, validate
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
-import readline from 'node:readline';
-import { exitOnInterrupt } from './terminal.js';
+import { exitOnInterrupt, withRawMode } from './terminal.js';
 import { SYM, padDisplay, paint, truncateDisplay } from './theme.js';
 import { bannerLines, printBanner } from './banner.js';
 
@@ -19,12 +18,6 @@ export interface PickerEntry {
   kind: 'parent' | 'directory' | 'file';
   runnable: boolean;
   note: string;
-}
-
-export interface Keypress {
-  sequence?: string;
-  name?: string;
-  ctrl?: boolean;
 }
 
 async function listPickerEntries(currentDir: string): Promise<PickerEntry[]> {
@@ -85,16 +78,6 @@ export function visibleWindow<T>(items: T[], selected: number, size: number): { 
 // primitive behind every list UI (picker, effort menu, generic menu).
 export function wrapIndex(selected: number, delta: number, length: number): number {
   return (selected + delta + length) % length;
-}
-
-// Redraw in place: first paint scrolls the cursor up over the previous frame
-// before writing the new one. Shared by the inline (non-alt-screen) menus.
-export function drawLines(lines: string[], painted: boolean): boolean {
-  if (painted) {
-    process.stdout.write(`\x1b[${lines.length}A`);
-  }
-  process.stdout.write(lines.map((line) => `\x1b[2K${line}`).join('\n') + '\n');
-  return true;
 }
 
 const PICKER_WINDOW = 10;
@@ -165,38 +148,6 @@ function renderPicker(
   process.stdout.write(`\x1b[2J\x1b[H${out.join('\n')}\n`);
 }
 
-export function readKey(): Promise<{ input: string; key: Keypress }> {
-  return new Promise((resolve) => {
-    process.stdin.once('keypress', (input: string, key: Keypress) => resolve({ input, key }));
-  });
-}
-
-export async function withRawMode<T>(
-  action: () => Promise<T>,
-  options: { altScreen?: boolean } = {}
-): Promise<T> {
-  readline.emitKeypressEvents(process.stdin);
-  const wasRaw = process.stdin.isRaw === true;
-  process.stdin.resume();
-  process.stdin.setRawMode(true);
-  if (options.altScreen) {
-    process.stdout.write('\x1b[?1049h\x1b[?25l');
-  } else {
-    process.stdout.write('\x1b[?25l');
-  }
-  try {
-    return await action();
-  } finally {
-    process.stdin.setRawMode(wasRaw);
-    process.stdin.pause();
-    if (options.altScreen) {
-      process.stdout.write('\x1b[?25h\x1b[?1049l');
-    } else {
-      process.stdout.write('\x1b[?25h');
-    }
-  }
-}
-
 export async function selectSkillPath(startDir = process.cwd()): Promise<string> {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
     throw new Error(`Please give me a path to ${supportedSkillFilesText()}.`);
@@ -209,7 +160,7 @@ export async function selectSkillPath(startDir = process.cwd()): Promise<string>
   let chosen: string | undefined;
   let filter = '';
 
-  await withRawMode(async () => {
+  await withRawMode(async (readKey) => {
     for (;;) {
       let rawEntries: PickerEntry[];
       try {

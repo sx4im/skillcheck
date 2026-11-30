@@ -78,6 +78,66 @@ describe('providers abstraction', () => {
     expect(await fetchProviderModels('nvidia', 'key')).toEqual([{ id: 'openai/gpt-oss-120b', name: 'openai/gpt-oss-120b' }]);
   });
 
+  it('loads and sorts the complete authorized OpenRouter catalog, including free IDs', async () => {
+    const ids = ['zeta/chat:free', ...Array.from({ length: 40 }, (_, index) => `vendor/model-${index}`), 'acme/chat:free'];
+    const fetch = vi.fn().mockResolvedValue(Response.json({ data: ids.map((id) => ({ id })) }));
+    global.fetch = fetch;
+
+    const models = await fetchProviderModels('openrouter', 'test-openrouter-key');
+    expect(models.map(({ id }) => id)).toEqual([...ids].sort((a, b) => a.localeCompare(b, 'en')));
+    expect(fetch).toHaveBeenCalledWith(
+      'https://openrouter.ai/api/v1/models/user',
+      expect.objectContaining({ headers: { authorization: 'Bearer test-openrouter-key' } })
+    );
+  });
+
+  it('reads every Anthropic page and deduplicates models by ID', async () => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json({
+        data: [{ id: 'claude-zeta' }],
+        has_more: true,
+        last_id: 'cursor/value'
+      }))
+      .mockResolvedValueOnce(Response.json({
+        data: [{ id: 'claude-alpha' }, { id: 'claude-zeta' }],
+        has_more: false
+      }));
+    global.fetch = fetch;
+
+    const models = await fetchProviderModels('anthropic', 'key');
+    expect(models.map(({ id }) => id)).toEqual(['claude-alpha', 'claude-zeta']);
+    expect(new URL(fetch.mock.calls[1]![0]).searchParams.get('after_id')).toBe('cursor/value');
+  });
+
+  it('reads every Gemini page and includes compatible models outside the Gemini family', async () => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json({
+        models: [{ name: 'models/gemma-test', supportedGenerationMethods: ['generateContent'] }],
+        nextPageToken: 'next+token'
+      }))
+      .mockResolvedValueOnce(Response.json({
+        models: [
+          { name: 'models/gemini-test', supportedGenerationMethods: ['generateContent'] },
+          { name: 'models/gemini-embedding-test', supportedGenerationMethods: ['embedContent'] }
+        ]
+      }));
+    global.fetch = fetch;
+
+    const models = await fetchProviderModels('gemini', 'key');
+    expect(models.map(({ id }) => id)).toEqual(['gemini-test', 'gemma-test']);
+    expect(new URL(fetch.mock.calls[1]![0]).searchParams.get('pageToken')).toBe('next+token');
+  });
+
+  it('rejects a repeated model cursor instead of looping or returning a partial catalog', async () => {
+    const fetch = vi.fn(() => Promise.resolve(Response.json({
+      data: [{ id: 'claude-test' }], has_more: true, last_id: 'repeated'
+    })));
+    global.fetch = fetch;
+
+    await expect(fetchProviderModels('anthropic', 'key')).rejects.toThrow(/repeated.*cursor/i);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it('rejects malformed or oversized model lists through the provider interface', async () => {
     vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(new Response('not JSON'))

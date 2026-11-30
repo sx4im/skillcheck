@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { formatElapsed, formatProgressBar, formatDualArmBar } from '../src/ui/progress.js';
+import { describe, expect, it, vi } from 'vitest';
+import { formatElapsed, formatProgressBar, formatDualArmBar, startProgress } from '../src/ui/progress.js';
+import { stripAnsi, visibleWidth } from '../src/ui/theme.js';
 
 describe('progress telemetry', () => {
   it('formats elapsed time into human readable format', () => {
@@ -27,5 +28,46 @@ describe('progress telemetry', () => {
     const dual = formatDualArmBar(4, 2, 8, 8);
     expect(dual).toContain('A:');
     expect(dual).toContain('B:');
+  });
+
+  it('keeps both arm counts on a single narrow progress row', () => {
+    const { columns, isTTY } = process.stderr;
+    const write = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    Object.assign(process.stderr, { columns: 32, isTTY: true });
+    const progress = startProgress();
+    try {
+      progress.update({ phase: 'running', completed: 14, total: 30, withSkillCompleted: 7, noSkillCompleted: 7 });
+      const frame = String(write.mock.lastCall?.[0]).trimStart();
+      expect(visibleWidth(frame)).toBeLessThan(32);
+      expect(stripAnsi(frame)).toContain('A:7/15');
+      expect(stripAnsi(frame)).toContain('B:7/15');
+    } finally {
+      progress.finish();
+      write.mockRestore();
+      Object.assign(process.stderr, { columns, isTTY });
+    }
+  });
+
+  it.each([true, false])('ignores late telemetry and duplicate settlement after failure (TTY %s)', (isTTY) => {
+    const previous = process.stderr.isTTY;
+    const write = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    Object.assign(process.stderr, { isTTY });
+    vi.useFakeTimers();
+    const progress = startProgress();
+    try {
+      progress.update({ phase: 'running' });
+      progress.fail();
+      const settled = write.mock.calls.length;
+      progress.update({ phase: 'grading' });
+      progress.finish();
+      progress.fail();
+      vi.advanceTimersByTime(200);
+      expect(write).toHaveBeenCalledTimes(settled);
+    } finally {
+      progress.fail();
+      vi.useRealTimers();
+      write.mockRestore();
+      Object.assign(process.stderr, { isTTY: previous });
+    }
   });
 });

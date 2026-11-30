@@ -42,6 +42,34 @@ export const PROVIDER_NAMES: Record<ProviderType, string> = {
 
 const PROVIDER_TIMEOUT_MS = 15000;
 
+function parseModel(provider: ProviderType, entry: unknown): ModelInfo | undefined {
+  const item = record(entry, 'Model entry');
+  const id = provider === 'gemini' ? item.name : item.id;
+  const name = provider === 'anthropic' ? item.display_name : provider === 'gemini' ? item.displayName : item.name;
+  if (typeof id !== 'string' || !id.trim() || (name !== undefined && typeof name !== 'string')) {
+    throw new ProviderResponseError('Provider returned an invalid model ID or name.');
+  }
+
+  const normalized = provider === 'gemini' ? id.replace(/^models\//, '') : id;
+  if (provider === 'gemini') {
+    const methods = item.supportedGenerationMethods;
+    // Older model listings may omit capability metadata.
+    const canGenerate = Array.isArray(methods)
+      ? methods.includes('generateContent')
+      : /^(gemini|gemma)/.test(normalized);
+    if (!canGenerate) return undefined;
+  }
+  return { id: normalized, name: name ?? normalized };
+}
+
+function nextModelPage(provider: ProviderType, data: Record<string, unknown>): { name: string; value: unknown } | undefined {
+  if (provider === 'anthropic' && data.has_more === true) return { name: 'after_id', value: data.last_id };
+  if (provider === 'gemini' && data.nextPageToken != null && data.nextPageToken !== '') {
+    return { name: 'pageToken', value: data.nextPageToken };
+  }
+  return undefined;
+}
+
 export async function fetchProviderModels(
   provider: ProviderType,
   apiKey: string,
@@ -54,25 +82,41 @@ export async function fetchProviderModels(
     : provider === 'gemini'
       ? { 'content-type': 'application/json', 'x-goog-api-key': apiKey }
       : { authorization: 'Bearer ' + apiKey };
-  const url = baseUrl + '/models' + (provider === 'gemini' ? '?key=' + encodeURIComponent(apiKey) : '');
-  const response = await providerFetch(url, { method: 'GET', headers, signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS) });
-  if (!response.ok) {
-    await response.body?.cancel().catch(() => {});
-    throw new ProviderHttpError('Failed to fetch models from ' + PROVIDER_NAMES[provider] + ' (HTTP ' + response.status + ').', response.status);
+  const url = new URL(baseUrl + '/models');
+  // OpenRouter's public list also accepts anonymous requests. Use its account
+  // catalog for real OpenRouter endpoints and keep /models for custom proxies.
+  if (provider === 'openrouter' && (url.hostname === 'openrouter.ai' || url.hostname.endsWith('.openrouter.ai'))) {
+    url.pathname += '/user';
   }
-  const data = record(await readProviderJson(response, 'Model list'), 'Model list');
-  const list = provider === 'gemini' ? data.models : data.data;
-  if (!Array.isArray(list)) throw new ProviderResponseError('Provider model list must be an array.');
-  return list.map((entry) => {
-    const item = record(entry, 'Model entry');
-    const id = provider === 'gemini' ? item.name : item.id;
-    const name = provider === 'anthropic' ? item.display_name : provider === 'gemini' ? item.displayName : item.name;
-    if (typeof id !== 'string' || !id.trim() || (name !== undefined && typeof name !== 'string')) {
-      throw new ProviderResponseError('Provider returned an invalid model ID or name.');
+  if (provider === 'gemini') url.searchParams.set('key', apiKey);
+
+  const signal = AbortSignal.timeout(PROVIDER_TIMEOUT_MS);
+  const models = new Map<string, ModelInfo>();
+  const cursors = new Set<string>();
+  for (;;) {
+    const response = await providerFetch(url.href, { method: 'GET', headers, signal });
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => {});
+      throw new ProviderHttpError('Failed to fetch models from ' + PROVIDER_NAMES[provider] + ' (HTTP ' + response.status + ').', response.status);
     }
-    const normalized = provider === 'gemini' ? id.replace(/^models\//, '') : id;
-    return { id: normalized, name: name ?? normalized };
-  }).filter(({ id }) => provider !== 'gemini' || id.startsWith('gemini'));
+    const data = record(await readProviderJson(response, 'Model list'), 'Model list');
+    const list = provider === 'gemini' ? data.models : data.data;
+    if (!Array.isArray(list)) throw new ProviderResponseError('Provider model list must be an array.');
+    for (const entry of list) {
+      const model = parseModel(provider, entry);
+      if (model && !models.has(model.id)) models.set(model.id, model);
+    }
+
+    const next = nextModelPage(provider, data);
+    if (!next) break;
+    if (typeof next.value !== 'string' || !next.value.trim()) {
+      throw new ProviderResponseError('Provider returned an invalid model page cursor.');
+    }
+    if (cursors.has(next.value)) throw new ProviderResponseError('Provider repeated a model page cursor.');
+    cursors.add(next.value);
+    url.searchParams.set(next.name, next.value);
+  }
+  return [...models.values()].sort((a, b) => a.id.localeCompare(b.id, 'en'));
 }
 
 export async function verifyProviderKey(

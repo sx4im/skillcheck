@@ -1,7 +1,8 @@
 import { singleLine } from '../core/security/output.js';
 import type { EvalResult } from '../eval.js';
 import { copyToClipboardOsc52, formatPrMarkdown } from './clipboard.js';
-import { readKey, withRawMode, wrapIndex } from './picker.js';
+import { wrapIndex } from './picker.js';
+import { withRawMode } from './terminal.js';
 import { BOX, SYM, layoutWidth, padDisplay, paint, truncateDisplay, wrapText } from './theme.js';
 
 function pct(n: number): string {
@@ -93,7 +94,7 @@ export async function openInspector(result: EvalResult): Promise<void> {
   const tasksCount = result.tasks?.length ?? 0;
   if (tasksCount === 0) return;
 
-  await withRawMode(async () => {
+  await withRawMode(async (readKey) => {
     for (;;) {
       const lines = renderInspectorScreen(result, selected);
       process.stdout.write(`\x1b[2J\x1b[H${lines.join('\n')}\n`);

@@ -24,13 +24,13 @@ import { installGitHook, runPreCommitCheck } from '../hook.js';
 // these with the interactive "update available?" prompt.
 const MACHINE_COMMANDS = new Set(['eval', 'm0', 'corpus', 'rot', 'verify', 'matrix', 'demo', 'completion', 'hook']);
 
-async function ensureProviderConfigured(force = false): Promise<void> {
-  if (!force) {
+async function ensureProviderConfigured(mode: 'auto' | 'setup' | 'unattended' = 'auto'): Promise<void> {
+  if (mode !== 'setup') {
     try {
       resolveActiveProvider();
       return;
     } catch (error) {
-      if (!(error instanceof AuthError) || !process.stdin.isTTY || !process.stdout.isTTY) throw error;
+      if (mode === 'unattended' || !(error instanceof AuthError) || !process.stdin.isTTY || !process.stdout.isTTY) throw error;
     }
   }
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
@@ -253,7 +253,7 @@ interface MatrixEntry {
 
 async function runMatrix(options: MatrixOptions): Promise<{ matrix: MatrixEntry[] }> {
   await validateSkillInput(options.inputPath);
-  await ensureProviderConfigured(false);
+  await ensureProviderConfigured(options.json ? 'unattended' : 'auto');
 
   if (!options.modelsPinned && !MULTI_MODEL_PROVIDERS.has(loadProviderConfig().provider)) {
     throw new Error(
@@ -304,9 +304,8 @@ async function runMatrix(options: MatrixOptions): Promise<{ matrix: MatrixEntry[
 // 'none'. Validation runs first so a bad path fails before any UI is drawn.
 async function runCheck(options: CheckOptions, header: 'compact' | 'none' = 'compact'): Promise<void> {
   await validateSkillInput(options.evalOptions.inputPath);
-  await ensureProviderConfigured(false);
-
   const interactive = !options.json && !options.markdown && process.stdin.isTTY === true && process.stdout.isTTY === true;
+  await ensureProviderConfigured(interactive ? 'auto' : 'unattended');
 
   // A direct `check <path>` on a TTY that didn't pin --tasks/--trials gets the same
   // effort menu as the no-arg flow, instead of silently running at the defaults.
@@ -389,7 +388,7 @@ async function runCheck(options: CheckOptions, header: 'compact' | 'none' = 'com
 }
 
 async function runInteractiveCheck(): Promise<void> {
-  await ensureProviderConfigured(false);
+  await ensureProviderConfigured();
 
   const { chooseSkill } = await import('./interactive.js');
   const { selectedPath, effort } = await chooseSkill();
@@ -416,8 +415,9 @@ export async function runLegacy(argv: string[]): Promise<void> {
   const command = argv[2];
 
   // Offer an update when a newer version is on npm — but only for interactive,
-  // human-facing invocations (skipped for --json and machine commands).
-  if (process.stdin.isTTY && process.stdout.isTTY && !argv.includes('--json') && !MACHINE_COMMANDS.has(command ?? '')) {
+  // human-facing invocations.
+  const reportOutput = argv.includes('--json') || argv.includes('--markdown');
+  if (process.stdin.isTTY && process.stdout.isTTY && !reportOutput && !MACHINE_COMMANDS.has(command ?? '')) {
     const { maybeNotifyUpdate } = await import('../update.js');
     await maybeNotifyUpdate();
   }
@@ -442,7 +442,7 @@ export async function runLegacy(argv: string[]): Promise<void> {
     command === 'auth' ||
     command === 'init'
   ) {
-    await ensureProviderConfigured(true);
+    await ensureProviderConfigured('setup');
     return;
   }
 

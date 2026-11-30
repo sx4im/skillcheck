@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EvalResult } from '../src/eval.js';
 import { evalResultFixture } from './eval-result-fixture.js';
+import { visibleWidth } from '../src/ui/theme.js';
 import {
   bannerLines,
   formatExplain,
@@ -55,6 +56,40 @@ describe('ui formatters', () => {
     expect(text).toMatch(/Is your skill actually helping the model\?/);
     expect(text).toMatch(/v\d+\.\d+\.\d+/);
     expect(capture(printBanner)).toContain('Is your skill actually helping');
+  });
+
+  it.each([32, 72, 87, 120])('uses a readable interactive heading at %i columns', (columns) => {
+    const previous = process.stdout.columns;
+    process.stdout.columns = columns;
+    try {
+      const lines = bannerLines();
+      const text = lines.join('\n');
+      expect(text).toContain('SkillCheck');
+      expect(text).toMatch(/v\d+\.\d+\.\d+/);
+      expect(text).not.toContain('█');
+      expect(lines.every((line) => visibleWidth(line) < columns)).toBe(true);
+    } finally {
+      process.stdout.columns = previous;
+    }
+  });
+
+  it('reserves the artwork for help in a roomy terminal', () => {
+    const { columns, rows, isTTY } = process.stdout;
+    try {
+      Object.assign(process.stdout, { columns: 120, rows: 32, isTTY: true });
+      expect(capture(printHelpUi)).toContain('█');
+
+      Object.assign(process.stdout, { columns: 87 });
+      expect(capture(printHelpUi)).not.toContain('█');
+
+      Object.assign(process.stdout, { columns: 120, rows: 14 });
+      expect(capture(printHelpUi)).not.toContain('█');
+
+      Object.assign(process.stdout, { columns: undefined, rows: undefined, isTTY: undefined });
+      expect(capture(printHelpUi)).not.toContain('█');
+    } finally {
+      Object.assign(process.stdout, { columns, rows, isTTY });
+    }
   });
 
   it('prints help with usage, commands, and options', () => {
