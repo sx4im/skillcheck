@@ -1,27 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { evalResultFixture } from './eval-result-fixture.js';
 import { stripAnsi, visibleWidth } from '../src/ui/theme.js';
-import { formatFatalError, formatQuotaUpsell, formatResultCard, sanitizeCliError } from '../src/ui.js';
+import { formatFatalError, formatResultCard, sanitizeCliError } from '../src/ui.js';
 
 describe('sanitizeCliError', () => {
-  it('surfaces a clean upgrade message for quota / 402 errors', () => {
-    const message = sanitizeCliError(
-      new Error("402 You've used all 10 free Skillcheck runs. Upgrade to keep going at https://app.example/app.html")
-    );
-    expect(message).toContain('free Skillcheck runs');
-    expect(message).toContain('Upgrade');
-    expect(message.startsWith('402')).toBe(false);
-    expect(message).not.toContain('not connected');
-  });
-
-  it('maps auth errors to a friendly connect message', () => {
-    expect(sanitizeCliError(new Error('401 Unauthorized: invalid api key'))).toMatch(/not connected/i);
-  });
-
-  it('scrubs provider branding from generic errors', () => {
-    expect(sanitizeCliError(new Error('NVIDIA NIM request timeout'))).toBe('Skillcheck Cloud request timeout');
-    expect(sanitizeCliError(new Error('NVIDIA error occurred'))).toBe('Skillcheck Cloud error occurred');
-    expect(sanitizeCliError(new Error('Invalid NVIDIA_API_KEY found'))).toBe('Skillcheck Cloud is not connected for this workspace. Please try again later or contact the workspace owner.');
+  it('preserves provider diagnostics while redacting credentials', () => {
+    const message = sanitizeCliError(new Error('401 Unauthorized: NVIDIA NIM rejected nvapi-test-secret'));
+    expect(message).toMatch(/401 Unauthorized: NVIDIA NIM rejected/);
+    expect(message).not.toContain('nvapi-test-secret');
   });
 });
 
@@ -87,27 +73,18 @@ describe('result card rendering', () => {
   });
 });
 
-describe('quota upsell block', () => {
-  it('renders an aligned box pointing at the pricing page', () => {
-    const lines = formatQuotaUpsell().split('\n');
-    const widths = new Set(lines.map((line) => visibleWidth(line)));
-    expect(widths.size).toBe(1);
-    expect(stripAnsi(lines.join('\n'))).toContain('#pricing');
-  });
-});
-
 describe('fatal error block', () => {
   it('shows a headline with the sanitized message indented beneath', () => {
     const message = formatFatalError(new Error('NVIDIA NIM exploded\nsecond line'));
     expect(stripAnsi(message)).toMatch(/✗ Skillcheck stopped/);
-    expect(message).toContain('  Skillcheck Cloud exploded');
+    expect(message).toContain('  NVIDIA NIM exploded');
     expect(message).toContain('  second line');
   });
 
-  it('routes quota errors to the upsell instead of a stack-trace dump', () => {
+  it('preserves provider error details without adding a hosted upsell', () => {
     const error = Object.assign(new Error('quota_exceeded'), { status: 402 });
     const message = stripAnsi(formatFatalError(error));
-    expect(message).toContain('Out of free runs');
-    expect(message).toContain('#pricing');
+    expect(message).toContain('quota_exceeded');
+    expect(message).not.toContain('#pricing');
   });
 });

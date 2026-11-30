@@ -216,5 +216,5 @@ jobs:
       - name: Typecheck (JSDoc + checkJs)
         run: npm run typecheck
 
-      - name: Test (offline smoke + proxy + verify)
+      - name: Test static pages and security headers
         run: npm test

@@ -8,7 +8,7 @@
 //   - off for prefers-reduced-motion and for touch/coarse pointers (native
 //     momentum already feels right on phones — we never hijack touch),
 //   - never swallows pinch-zoom (ctrl+wheel) or wheels that land inside a
-//     scrollable element (e.g. the Clerk sign-in modal),
+//     scrollable element,
 //   - resyncs whenever the keyboard, scrollbar, or a layout change moves the
 //     page by other means, so the next wheel never jumps from a stale target.
 // The real window scroll position still updates every frame, so the parallax
@@ -54,7 +54,7 @@ if (!reduce && !coarse) {
   }
 
   // True when the wheel is over something that can scroll on its own — let the
-  // browser handle those so modals and inner panes still work.
+  // browser handle those so inner panes still work.
   function insideScrollable(node) {
     let depth = 0;
     while (node && node.nodeType === 1 && node !== document.body && node !== root && depth < 12) {
@@ -68,7 +68,7 @@ if (!reduce && !coarse) {
 
   window.addEventListener('wheel', function (event) {
     if (event.ctrlKey || event.defaultPrevented) return; // zoom / already-handled
-    if (insideScrollable(event.target)) return; // inner scroller (e.g. Clerk modal)
+    if (insideScrollable(event.target)) return; // inner scroller
     event.preventDefault();
     target = clamp(target + event.deltaY * SPEED);
     start();
@@ -77,9 +77,9 @@ if (!reduce && !coarse) {
   // Smooth in-page anchor links through the same lerp (accounting for the
   // sticky nav). Links still work normally when this module is disabled.
   document.addEventListener('click', function (event) {
-    const link = event.target.closest && event.target.closest('a[href^="#"]');
-    if (!link) return;
-    const id = link.getAttribute('href').slice(1);
+    if (!(event.target instanceof Element)) return;
+    const link = event.target.closest('a[href^="#"]');
+    const id = link?.getAttribute('href')?.slice(1);
     if (!id) return;
     const el = document.getElementById(id);
     if (!el) return;

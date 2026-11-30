@@ -1,5 +1,5 @@
 import { stat } from 'node:fs/promises';
-import { verifyCloudKey, userConfigPath, loadUserConfig } from '../config.js';
+import { userConfigPath, loadUserConfig } from '../config.js';
 import { resolveActiveProvider } from '../env.js';
 import { AuthError } from '../errors.js';
 import { singleLine } from '../core/security/output.js';
@@ -32,9 +32,7 @@ export async function runDoctor(ping: boolean): Promise<number> {
     console.log('Provider ' + active.provider + ' · ' + active.source + ' · credential [REDACTED]');
     if (ping) {
       const { verifyProviderKey } = await import('../providers/providers.js');
-      const result = active.provider === 'cloud'
-        ? await verifyCloudKey(active.baseUrl, active.apiKey)
-        : await verifyProviderKey(active.provider, active.apiKey, active.baseUrl);
+      const result = await verifyProviderKey(active.provider, active.apiKey, active.baseUrl);
       console.log('Provider ping · ' + (result.valid ? 'passed' : singleLine(result.message ?? 'failed')));
       if (!result.valid) status = 1;
     }

@@ -33,6 +33,10 @@ Headings are used as the declared domain when front matter is absent. However, a
 
 For each run, the generator creates `2N` tasks and `skillcheck` deterministically samples `N` tasks. This reduces dependence on a single generation order while preserving reproducibility for the same domain and generator model.
 
+Generated tasks ask for a text answer and include any input fixtures they need.
+The runner has no filesystem, tools, or network access. Use a task suite
+representative of real requests when evaluating a skill for release.
+
 ## A/B Runner
 
 For each task, the runner model is called in two arms:
@@ -44,12 +48,17 @@ Each arm runs `K` trials. The default is `K=3`. Runner and grader requests use a
 
 ## Grading
 
-Deterministic assertions run first when a task has one. Otherwise, the grader model receives the output and the criterion, but not the arm label. This keeps grading blind to whether an answer came from the skill-injected arm (the grader is blind to which arm produced an output, while the subject model cannot be).
+Deterministic assertions score tasks that define them. For rubric tasks, the grader receives the original task, success criterion, and one candidate answer. The arm label and skill instructions stay out of the grading request.
 
 The generator, runner, and grader model IDs can be set independently. A
-batch nonce encloses the declared domain, candidate output, and grading rubric.
+nonce separates the original task, candidate output, and grading rubric.
 The grader must return a JSON object with binary `score` and a string
 `reason`. Format failures retry and then stop the evaluation.
+
+Run `npm run build` and `node scripts/calibrate-grader.mjs` with your configured
+provider to check 12 hand-labeled pass and fail examples. The script reports
+false passes and false failures separately. Use a larger domain-specific
+reference set for claims about judge accuracy.
 
 ## Composition, routing, and audit
 

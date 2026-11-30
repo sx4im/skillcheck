@@ -32,7 +32,7 @@ async function activeModel() {
   const { loadProviderConfig } = await import('../env.js');
   const { createLlmClient } = await import('../providers/providers.js');
   const config = loadProviderConfig();
-  return { config, client: createLlmClient(config, { defaultHeaders: { 'x-skillcheck-run': randomUUID() } }) };
+  return { config, client: createLlmClient(config) };
 }
 
 async function emit(text: string, output?: string): Promise<void> {

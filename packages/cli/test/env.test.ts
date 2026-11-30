@@ -14,6 +14,8 @@ function resetProviderEnv(): void {
   delete process.env.NVIDIA_GRADER_MODEL;
   delete process.env.NVIDIA_RUNNER_MODEL;
   delete process.env.OPENAI_API_KEY;
+  delete process.env.OPENAI_BASE_URL;
+  delete process.env.SKILLCHECK_PROVIDER_KEY;
   delete process.env.ANTHROPIC_API_KEY;
   delete process.env.GEMINI_API_KEY;
   delete process.env.GOOGLE_API_KEY;
@@ -44,45 +46,31 @@ describe('loadProviderConfig', () => {
 
     expect(config.apiKey).toBe('nvidia-key');
     expect(config.baseUrl).toBe('https://integrate.api.nvidia.com/v1');
-    expect(config.generatorModel).toBe('openai/gpt-oss-120b');
-    expect(config.graderModel).toBe('openai/gpt-oss-120b');
-    expect(config.runnerModel).toBe('openai/gpt-oss-120b');
+    expect(config.generatorModel).toBe('nvidia/nemotron-3.5-super-vl-120b-a12b');
+    expect(config.graderModel).toBe(config.generatorModel);
+    expect(config.runnerModel).toBe(config.generatorModel);
   });
 
-  it('uses hosted proxy mode without requiring NVIDIA_API_KEY', () => {
+  it('ignores obsolete hosted credentials without a provider key', () => {
     resetProviderEnv();
     process.env.SKILLCHECK_API_URL = 'https://proxy.example.com/v1';
+    process.env.SKILLCHECK_TOKEN = 'legacy-cloud-key';
+
+    expect(() => loadProviderConfig()).toThrow(/No model provider configured/);
+  });
+
+  it('uses a custom OpenAI-compatible endpoint and explicit BYOK credential', () => {
+    resetProviderEnv();
+    process.env.SKILLCHECK_PROVIDER = 'openai';
+    process.env.OPENAI_BASE_URL = 'https://proxy.example.com/v1';
+    process.env.OPENAI_API_KEY = 'workspace-provider-key';
     process.env.SKILLCHECK_MODEL = 'proxy/default-model';
 
     const config = loadProviderConfig();
 
-    expect(config.apiKey).toBe('skillcheck-cloud');
+    expect(config.apiKey).toBe('workspace-provider-key');
     expect(config.baseUrl).toBe('https://proxy.example.com/v1');
-    expect(config.generatorModel).toBe('proxy/default-model');
     expect(config.graderModel).toBe('proxy/default-model');
-    expect(config.runnerModel).toBe('proxy/default-model');
-  });
-
-  it('uses an optional workspace token when supplied', () => {
-    resetProviderEnv();
-    process.env.SKILLCHECK_API_URL = 'https://proxy.example.com/v1';
-    process.env.SKILLCHECK_TOKEN = 'proxy-user-token';
-
-    const config = loadProviderConfig();
-
-    expect(config.apiKey).toBe('proxy-user-token');
-  });
-
-  it('falls back to the hosted cloud URL when only a token is configured', () => {
-    // The documented headless flow: SKILLCHECK_TOKEN=… skillcheck check …
-    // on a machine that never ran `skillcheck setup`.
-    resetProviderEnv();
-    process.env.SKILLCHECK_TOKEN = 'chk_live_token';
-
-    const config = loadProviderConfig();
-
-    expect(config.apiKey).toBe('chk_live_token');
-    expect(config.baseUrl).toBe('https://www.skillcheck.page/api');
   });
 
   it('lets a direct NVIDIA key bypass a configured proxy URL', () => {
@@ -100,8 +88,8 @@ describe('loadProviderConfig', () => {
   it('uses an actionable setup error when no provider is configured', () => {
     resetProviderEnv();
 
-    expect(() => loadProviderConfig()).toThrow(/Skillcheck Cloud is not connected/);
+    expect(() => loadProviderConfig()).toThrow(/No model provider configured/);
     expect(() => loadProviderConfig()).toThrow(/skillcheck setup/);
-    expect(() => loadProviderConfig()).toThrow(/SKILLCHECK_TOKEN/);
+    expect(() => loadProviderConfig()).toThrow(/OPENAI_API_KEY/);
   });
 });

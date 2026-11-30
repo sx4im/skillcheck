@@ -1,4 +1,4 @@
-// Shared clipboard and string formatting utilities for dashboard frontend assets.
+// Clipboard helpers for the install commands.
 
 export function copyText(text, done) {
   if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -30,8 +30,4 @@ export function flash(btn, label = 'Copied') {
   setTimeout(() => {
     btn.textContent = prev;
   }, 1200);
-}
-
-export function maskApiKey(key) {
-  return key && key.length > 15 ? `${key.slice(0, 11)}…${key.slice(-4)}` : key;
 }

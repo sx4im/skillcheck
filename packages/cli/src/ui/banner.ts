@@ -144,7 +144,7 @@ export function printHelpUi(): void {
   cmd('demo', 'instant 5-second simulated benchmark (zero keys required)');
   cmd('matrix <path>', 'benchmark a skill across multiple models side-by-side');
   cmd('hook [install|run]', 'install or execute git pre-commit regression guard');
-  cmd('setup', 'connect via Skillcheck Cloud or Bring Your Own Key (BYOK)');
+  cmd('setup', 'connect your own model provider');
   cmd('logout', 'remove the saved API key or provider config');
   cmd('eval <path>', 'full evaluation, JSON output');
   cmd('verify <file>', 're-grade a saved result to confirm it reproduces');
@@ -256,13 +256,12 @@ export function printCommandHelpUi(command: string): boolean {
   }
 
   if (norm === 'setup' || norm === 'config' || norm === 'login' || norm === 'auth' || norm === 'init') {
-    console.log(`\n  ${paint.bold('Skillcheck setup')} ${paint.dim('— Connect model provider or cloud')}`);
+    console.log(`\n  ${paint.bold('Skillcheck setup')} ${paint.dim('— Connect your model provider')}`);
     sec('Usage');
     console.log(`    ${paint.bold('skillcheck setup')}`);
     sec('Description');
-    console.log(`    Interactive setup wizard. Connect via Skillcheck Cloud (10 free evaluations)`);
-    console.log(`    or Bring Your Own Key (BYOK) supporting:`);
-    console.log(`    OpenAI, Anthropic, Google Gemini, Groq, Mistral AI, OpenRouter, NVIDIA NIM.\n`);
+    console.log(`    Connect using your own API key from:`);
+    console.log(`    OpenAI, Anthropic, Google Gemini, Groq, Mistral AI, OpenRouter, or NVIDIA NIM.\n    Local OpenAI-compatible servers are detected when available.\n`);
     return true;
   }
 
@@ -271,7 +270,7 @@ export function printCommandHelpUi(command: string): boolean {
     sec('Usage');
     console.log(`    ${paint.bold('skillcheck logout')}`);
     sec('Description');
-    console.log(`    Removes saved API keys and provider configurations from ~/.config/skillcheck/config.json.\n`);
+    console.log(`    Removes the saved provider API key from the local config.\n`);
     return true;
   }
 

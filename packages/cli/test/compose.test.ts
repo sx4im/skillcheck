@@ -73,7 +73,10 @@ describe('compose', () => {
     }
     const grader = requests.filter(({ model }) => model === 'grader');
     expect(grader).toHaveLength(12);
-    expect(JSON.stringify(grader)).not.toMatch(/name: target|name: existing|Check invoice/);
+    for (const { messages } of grader) {
+      expect(messages.at(-1)?.content).toMatch(/Check invoice [0-3]\./);
+      expect(JSON.stringify(messages)).not.toMatch(/name: target|name: existing|with_skill|no_skill/);
+    }
   });
 
   it.each([

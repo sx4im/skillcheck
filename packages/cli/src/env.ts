@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { isProviderType, type ProviderConfig, type ProviderType } from './providers/types.js';
 import { DEFAULT_PROVIDER_BASE_URLS, DEFAULT_PROVIDER_MODELS } from './providers/providers.js';
-import { DEFAULT_CLOUD_API_URL, getConfiguredApiUrl, getConfiguredToken, loadUserConfig } from './config.js';
+import { loadUserConfig } from './config.js';
 
 // The current directory's .env is convenient for API keys, but it must never
 // decide where those keys are sent. A cloned repo could ship a .env that
@@ -18,9 +18,8 @@ import { DEFAULT_CLOUD_API_URL, getConfiguredApiUrl, getConfiguredToken, loadUse
 // else is ignored. Shell exports and the saved user config are unaffected, as
 // is any variable set in the real environment.
 const DOTENV_ALLOW_LIST: ReadonlyArray<RegExp> = [
-  // Provider API keys and the hosted-cloud token/key.
+  // Provider API keys.
   /^(OPENAI|ANTHROPIC|GEMINI|GOOGLE|GROQ|MISTRAL|OPENROUTER|NVIDIA)_API_KEY$/,
-  /^SKILLCHECK_(TOKEN|API_KEY)$/,
   // Model selection: SKILLCHECK_MODEL plus per-provider role overrides
   // (<PROVIDER>_{GENERATOR,GRADER,RUNNER}_MODEL).
   /^SKILLCHECK_MODEL$/,
@@ -51,8 +50,6 @@ function loadProjectEnv(): void {
 }
 
 loadProjectEnv();
-
-const DEFAULT_MODEL = 'openai/gpt-oss-120b';
 
 function readEnv(name: string): string | undefined {
   const value = process.env[name]?.trim();
@@ -85,14 +82,14 @@ function selectProvider(): { provider: ProviderType; apiKey: string; baseUrl: st
         provider: explicitProvider,
         source: readEnv(keyEnv) ? keyEnv : 'SKILLCHECK_PROVIDER_KEY',
         apiKey,
-        baseUrl: readEnv(urlEnv) ?? DEFAULT_PROVIDER_BASE_URLS[explicitProvider] ?? DEFAULT_CLOUD_API_URL
+        baseUrl: readEnv(urlEnv) ?? DEFAULT_PROVIDER_BASE_URLS[explicitProvider]
       };
     }
   }
 
-  // 3. Saved user config BYOK provider OR hosted cloud mode (SKILLCHECK_TOKEN / saved token / SKILLCHECK_API_URL)
+  // 3. Saved provider or local endpoint from setup.
   const userConfig = loadUserConfig();
-  if (userConfig.provider && userConfig.providerKey && userConfig.provider !== 'cloud') {
+  if (userConfig.provider && userConfig.providerKey) {
     return {
       provider: userConfig.provider,
       source: 'saved config',
@@ -101,18 +98,7 @@ function selectProvider(): { provider: ProviderType; apiKey: string; baseUrl: st
     };
   }
 
-  const proxyUrl = getConfiguredApiUrl();
-  const proxyApiKey = getConfiguredToken();
-  if (proxyUrl || proxyApiKey) {
-    return {
-      provider: 'cloud',
-      source: readEnv('SKILLCHECK_TOKEN') ? 'SKILLCHECK_TOKEN' : readEnv('SKILLCHECK_API_KEY') ? 'SKILLCHECK_API_KEY' : userConfig.token ? 'saved config' : 'configured proxy',
-      apiKey: proxyApiKey ?? 'skillcheck-cloud',
-      baseUrl: proxyUrl ?? DEFAULT_CLOUD_API_URL
-    };
-  }
-
-  // 4. Other provider env keys (when no hosted token/proxy is configured)
+  // 4. Other provider environment keys.
   const envProviders: { provider: ProviderType; keyEnv: string; urlEnv: string }[] = [
     { provider: 'openai', keyEnv: 'OPENAI_API_KEY', urlEnv: 'OPENAI_BASE_URL' },
     { provider: 'anthropic', keyEnv: 'ANTHROPIC_API_KEY', urlEnv: 'ANTHROPIC_BASE_URL' },
@@ -136,7 +122,7 @@ function selectProvider(): { provider: ProviderType; apiKey: string; baseUrl: st
   }
 
   throw new AuthError(
-    'Skillcheck Cloud is not connected. Run `skillcheck setup` to connect your API key, or set SKILLCHECK_TOKEN (hosted) / NVIDIA_API_KEY (direct). Self-hosted proxies use SKILLCHECK_API_URL.'
+    'No model provider configured. Run `skillcheck setup` or set your provider API key (for example, OPENAI_API_KEY or NVIDIA_API_KEY).'
   );
 }
 
@@ -159,8 +145,7 @@ function resolveModel(provider: ProviderType, role: 'GENERATOR' | 'GRADER' | 'RU
     readEnv(`SKILLCHECK_${role}_MODEL`) ??
     readEnv('SKILLCHECK_MODEL') ??
     configModel ??
-    DEFAULT_PROVIDER_MODELS[provider] ??
-    DEFAULT_MODEL
+    DEFAULT_PROVIDER_MODELS[provider]
   );
 }
 

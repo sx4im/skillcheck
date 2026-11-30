@@ -1,15 +1,14 @@
-import { ValidationError } from '../errors.js';
+import { AuthError, ValidationError } from '../errors.js';
 import { singleLine, stringifySafe } from '../core/security/output.js';
 import { CHECK_VALUE_OPTIONS, MAX_CONCURRENCY, MAX_TASKS, MAX_TRIALS, assertKnownOptions, findInputArgument, hasFlag, readNumberOption, readOption, readOptionalNumberOption } from './args.js';
 import { commandUsage } from './command-help.js';
 import { existsSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
 import { createLlmClient } from '../providers/providers.js';
 import type { TaskDifficulty } from '../types.js';
-import { cloudWebUrl, getConfiguredToken, loadUserConfig, logoutUser } from '../config.js';
+import { logoutUser } from '../config.js';
 import type { CorpusRunOptions } from '../corpus.js';
 import { evalSkill, type EvalOptions, type EvalResult } from '../eval.js';
-import { loadProviderConfig } from '../env.js';
+import { loadProviderConfig, resolveActiveProvider } from '../env.js';
 import type { RotOptions } from '../rot.js';
 import { validateSkillInput } from './input.js';
 import { findClosestCommand, printCheckHeader } from '../ui/banner.js';
@@ -25,35 +24,21 @@ import { installGitHook, runPreCommitCheck } from '../hook.js';
 // these with the interactive "update available?" prompt.
 const MACHINE_COMMANDS = new Set(['eval', 'm0', 'corpus', 'rot', 'verify', 'matrix', 'demo', 'completion', 'hook']);
 
-// First-run onboarding. Supports hosted mode (Skillcheck Cloud) as default,
-// or Bring-Your-Own-Key (BYOK) for OpenAI, Anthropic, Gemini, Groq, Mistral, OpenRouter, NVIDIA NIM.
-async function ensureCloudConfigured(force = false): Promise<void> {
-  const hasDirectEnv = Boolean(
-    process.env.NVIDIA_API_KEY?.trim() ||
-    process.env.OPENAI_API_KEY?.trim() ||
-    process.env.ANTHROPIC_API_KEY?.trim() ||
-    process.env.GEMINI_API_KEY?.trim() ||
-    process.env.GOOGLE_API_KEY?.trim() ||
-    process.env.GROQ_API_KEY?.trim() ||
-    process.env.MISTRAL_API_KEY?.trim() ||
-    process.env.OPENROUTER_API_KEY?.trim()
-  );
-  if (!force && hasDirectEnv) {
-    return;
-  }
-
-  const current = loadUserConfig();
-  if (!force && (getConfiguredToken() || (current.provider && current.providerKey))) {
-    return;
+async function ensureProviderConfigured(force = false): Promise<void> {
+  if (!force) {
+    try {
+      resolveActiveProvider();
+      return;
+    } catch (error) {
+      if (!(error instanceof AuthError) || !process.stdin.isTTY || !process.stdout.isTTY) throw error;
+    }
   }
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
-    throw new Error(
-      `Skillcheck needs an API key. Run \`skillcheck setup\` in an interactive terminal, or set SKILLCHECK_TOKEN. Get a key at ${cloudWebUrl()}`
-    );
+    throw new AuthError('Run `skillcheck setup` in an interactive terminal, or set your model provider API key.');
   }
 
   const { runSetup } = await import('./interactive.js');
-  await runSetup(current);
+  await runSetup();
 }
 
 // Upper bounds keep a typo like `--tasks 300` from turning one metered run into
@@ -228,7 +213,7 @@ interface MatrixOptions {
 // Default matrix models use NIM/OpenRouter namespace ids; they only resolve on
 // providers that serve many vendors' models under one key.
 const DEFAULT_MATRIX_MODELS = ['openai/gpt-6-sol', 'anthropic/claude-opus-5.5', 'google/gemini-3.8-flash', 'openai/gpt-oss-120b'];
-const MULTI_MODEL_PROVIDERS = new Set(['nvidia', 'cloud', 'openrouter']);
+const MULTI_MODEL_PROVIDERS = new Set(['nvidia', 'openrouter']);
 
 function parseMatrixOptions(argv: string[], startIndex = 3): MatrixOptions {
   const { path: inputPath, index: inputIndex } = findInputArgument(argv, startIndex);
@@ -268,11 +253,11 @@ interface MatrixEntry {
 
 async function runMatrix(options: MatrixOptions): Promise<{ matrix: MatrixEntry[] }> {
   await validateSkillInput(options.inputPath);
-  await ensureCloudConfigured(false);
+  await ensureProviderConfigured(false);
 
   if (!options.modelsPinned && !MULTI_MODEL_PROVIDERS.has(loadProviderConfig().provider)) {
     throw new Error(
-      `The default matrix models use NIM-style ids that only resolve on multi-vendor providers (NIM, Cloud, OpenRouter). Pass --models with ids your active provider serves.`
+      `The default matrix models use NIM-style ids that only resolve on multi-vendor providers (NIM, OpenRouter). Pass --models with ids your active provider serves.`
     );
   }
 
@@ -319,7 +304,7 @@ async function runMatrix(options: MatrixOptions): Promise<{ matrix: MatrixEntry[
 // 'none'. Validation runs first so a bad path fails before any UI is drawn.
 async function runCheck(options: CheckOptions, header: 'compact' | 'none' = 'compact'): Promise<void> {
   await validateSkillInput(options.evalOptions.inputPath);
-  await ensureCloudConfigured(false);
+  await ensureProviderConfigured(false);
 
   const interactive = !options.json && !options.markdown && process.stdin.isTTY === true && process.stdout.isTTY === true;
 
@@ -404,7 +389,7 @@ async function runCheck(options: CheckOptions, header: 'compact' | 'none' = 'com
 }
 
 async function runInteractiveCheck(): Promise<void> {
-  await ensureCloudConfigured(false);
+  await ensureProviderConfigured(false);
 
   const { chooseSkill } = await import('./interactive.js');
   const { selectedPath, effort } = await chooseSkill();
@@ -457,7 +442,7 @@ export async function runLegacy(argv: string[]): Promise<void> {
     command === 'auth' ||
     command === 'init'
   ) {
-    await ensureCloudConfigured(true);
+    await ensureProviderConfigured(true);
     return;
   }
 
@@ -467,13 +452,8 @@ export async function runLegacy(argv: string[]): Promise<void> {
   }
 
   if (command === 'm0') {
-    // The whole gate shares one run id: without it, the cloud proxy meters
-    // every one of the ~192 model calls as a separate run and a free-tier
-    // user burns their monthly quota on a single calibration gate.
     const { runM0Gate } = await import('../m0/run.js');
-    const report = await runM0Gate((config) =>
-      createLlmClient(config, { defaultHeaders: { 'x-skillcheck-run': randomUUID() } })
-    );
+    const report = await runM0Gate(createLlmClient);
     console.log(stringifySafe(report));
     process.exitCode = report.passed ? 0 : 1;
     return;

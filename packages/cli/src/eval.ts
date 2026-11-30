@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { createLlmClient } from './providers/providers.js';
 import { evaluateSkill, selectSuiteTasks as selectTasks, type EvalOptions, type EvalResult } from './core/pipeline/eval.js';
 import { sanitizeTerminal } from './core/security/output.js';
@@ -31,6 +30,6 @@ export async function evalSkill(options: EvalOptions): Promise<EvalResult> {
     graderModel: options.grader ?? base.graderModel,
     generatorModel: options.generator ?? base.generatorModel
   };
-  const client = createLlmClient(config, { defaultHeaders: { 'x-skillcheck-run': randomUUID() } });
+  const client = createLlmClient(config);
   return evaluateSkill({ onWarning: warn, ...options }, skill, config, client);
 }

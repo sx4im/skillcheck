@@ -3,6 +3,10 @@ name: skillcheck
 description: Test, audit, and improve agent skills. Use when creating or editing a SKILL.md, diagnosing false triggers, checking skill combinations, or reviewing a skill before release.
 ---
 
+If a task supplies a skill snippet or an evaluation report, assess that evidence
+directly. When commands cannot run, give the exact next command and say which
+checks are still pending. Report only results you observed.
+
 ## Check the skill
 
 1. Run the static audit before sending skill content to a model.

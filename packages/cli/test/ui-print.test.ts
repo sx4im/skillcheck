@@ -5,16 +5,11 @@ import {
   bannerLines,
   formatExplain,
   formatMarkdownReport,
-  formatQuotaUpsell,
   formatResultCard,
   printBanner,
   printCheckHeader,
   printHelpUi,
-  printKeyRejected,
-  printKeyUnreachable,
-  printKeyVerified,
   printLogout,
-  printSetupIntro,
   printUpdateApplied,
   printUpdateAvailable,
   printUpdateFailed,
@@ -82,24 +77,13 @@ describe('ui formatters', () => {
     expect(card(0.5, 0.5, 'placebo')).toContain('No measurable difference');
   });
 
-  it('renders the quota upsell and setup intro', () => {
-    expect(formatQuotaUpsell()).toMatch(/free Skillcheck runs/i);
-    expect(capture(() => printSetupIntro('https://web.test/app.html'))).toContain('https://web.test/app.html');
-  });
-
-  it('reports verified, rejected, and unreachable key states', () => {
-    expect(capture(() => printKeyVerified({ plan: 'free', runsUsed: 1, runsLimit: 10 }, '/cfg'))).toMatch(/all set/i);
-    expect(capture(() => printKeyRejected('bad key', 'https://web.test'))).toMatch(/not accepted/i);
-    expect(capture(() => printKeyUnreachable('offline'))).toMatch(/could not reach/i);
-  });
-
   it('renders the update prompts and logout confirmations', () => {
     expect(capture(() => printUpdateAvailable('0.5.0', '0.6.0'))).toMatch(/Update available/);
     expect(capture(() => printUpdateApplied('0.6.0'))).toMatch(/Updated to v0\.6\.0/);
     expect(capture(() => printUpdateSkipped('0.6.0'))).toMatch(/Skipped/);
     expect(capture(printUpdateFailed)).toMatch(/Could not update/);
-    expect(capture(() => printLogout({ removed: true, envOverride: false, path: '/cfg' }))).toMatch(/Signed out/);
-    expect(capture(() => printLogout({ removed: false, envOverride: true, path: '/cfg' }))).toMatch(/already signed out/i);
+    expect(capture(() => printLogout({ removed: true }))).toMatch(/Saved provider API key removed/);
+    expect(capture(() => printLogout({ removed: false }))).toMatch(/No saved provider API key/);
   });
 
   it('exposes a human description of supported inputs', () => {

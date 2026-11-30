@@ -88,6 +88,32 @@ describe('gradeOutputs', () => {
     expect(calls[1]).not.toContain(tag);
   });
 
+  it('grades against the task and only reuses cached grades for the same task prompt', async () => {
+    const cache = new JsonCache(await mkdtemp(path.join(tmpdir(), 'skillcheck-grade-task-cache-')));
+    const requests: string[] = [];
+    const client: LlmClient = {
+      complete: async ({ messages }) => {
+        const request = String(messages[1]?.content);
+        requests.push(request);
+        const score = request.includes('Return &lt;approved&gt;.') ? 1 : 0;
+        return { content: JSON.stringify({ score, reason: 'Compared with the requested label.' }), model: 'grader' };
+      }
+    };
+    const approve = { ...sampleTasks[0]!, prompt: 'Return <approved>.', criterion: 'Returns the requested label.' };
+    const reject = { ...approve, prompt: 'Return <rejected>.' };
+    const output = sampleOutputs('sha256:approve', '<approved>');
+    const baseline = [{ ...output[0]!, arm: 'no_skill' as const, transcriptHash: 'sha256:baseline' }];
+
+    const passing = await gradeOutputs([approve], output, testProviderConfig, client, cache);
+    const failing = await gradeOutputs([reject], baseline, testProviderConfig, client, cache);
+    const cached = await gradeOutputs([approve], baseline, testProviderConfig, client, cache);
+
+    expect([passing[0]?.score, failing[0]?.score, cached[0]?.score]).toEqual([1, 0, 1]);
+    expect(requests).toHaveLength(2);
+    expect(requests[0]).toMatch(/<(task_prompt_[\w-]+)>\nReturn &lt;approved&gt;\.\n<\/\1>/);
+    expect(requests.every((request) => !/with_skill|no_skill|sha256:/.test(request))).toBe(true);
+  });
+
   it('throws a clear error when an output references an unknown task', async () => {
     const cacheDir = await mkdtemp(path.join(tmpdir(), 'skillcheck-grade-unknown-task-'));
     const client = {

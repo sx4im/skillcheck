@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { ValidationError } from './errors.js';
@@ -76,7 +75,7 @@ export async function verifyResult(options: VerifyOptions): Promise<VerifyReport
   // Verification re-runs through the user's active provider, like every other
   // model call.
   const config = loadProviderConfig();
-  const client = createLlmClient(config, { defaultHeaders: { 'x-skillcheck-run': randomUUID() } });
+  const client = createLlmClient(config);
   // Verification must be an independent re-measurement, so it bypasses the cache.
   // Reusing the shared on-disk cache would replay the original run's outputs and
   // make `verify` trivially pass on the machine that produced the result.

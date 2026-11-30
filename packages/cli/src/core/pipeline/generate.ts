@@ -67,7 +67,7 @@ export async function generateTasks(
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     const response = await cache.getOrSet(
       'generator',
-      { model: config.generatorModel, input: { domain: input.domain, count: input.count, difficulty }, generatedCount, promptVersion: 8, attempt },
+      { model: config.generatorModel, input: { domain: input.domain, count: input.count, difficulty }, generatedCount, promptVersion: 9, attempt },
       () =>
         client.complete({
           model: config.generatorModel,
@@ -81,7 +81,7 @@ export async function generateTasks(
             },
             {
               role: 'user',
-              content: `Declared domain:\n${boundary('domain', input.domain)}\n\nGenerate ${generatedCount} concise tasks. Return exactly {"tasks":[{"id":"t1","prompt":"one concrete task under 80 words","criterion":"one pass/fail rubric under 60 words"}]}. Keep every criterion a single string, not an array. Do not include markdown or commentary.${difficultyGuidance}`
+              content: `Declared domain:\n${boundary('domain', input.domain)}\n\nGenerate ${generatedCount} concise, distinct, self-contained tasks. The runner can only return text and cannot access files, tools, or the network. Include the necessary snippets, sample inputs, or fixtures directly in the task prompt. Ask for a concrete output, such as a correction, decision, or command plan, that can be evaluated without checking external state. Every pass/fail criterion must state observable requirements in the answer. Before emitting a task, solve it from the supplied inputs and check that the rubric agrees with the correct answer. Return exactly {"tasks":[{"id":"t1","prompt":"one concrete task with its inputs","criterion":"one specific pass/fail rubric"}]}. Keep each criterion a single string, not an array. Do not include markdown or commentary.${difficultyGuidance}`
             }
           ]
         })
