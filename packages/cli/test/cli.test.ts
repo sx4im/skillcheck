@@ -5,8 +5,65 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { main, parseCheckOptions, parseEvalOptions } from '../src/cli.js';
 import { loadUserConfig, logoutUser, saveUserConfig } from '../src/config.js';
+import { AuthError } from '../src/errors.js';
 import { formatResultCard, validateSkillInput } from '../src/ui.js';
 import { currentVersion, isNewerVersion } from '../src/update.js';
+
+describe('unattended check output', () => {
+  it.each(['--json', '--markdown'])('returns the auth error without opening a prompt on a TTY in %s mode', async (format) => {
+    const env = await import('../src/env.js');
+    const interactive = await import('../src/cli/interactive.js');
+    const update = await import('../src/update.js');
+    const error = new AuthError('No model provider configured.');
+    const provider = vi.spyOn(env, 'resolveActiveProvider').mockImplementation(() => { throw error; });
+    const setup = vi.spyOn(interactive, 'runSetup').mockRejectedValue(new Error('Setup opened on a TTY'));
+    const notify = vi.spyOn(update, 'maybeNotifyUpdate').mockResolvedValue();
+    const stdin = process.stdin.isTTY;
+    const stdout = process.stdout.isTTY;
+    Object.assign(process.stdin, { isTTY: true });
+    Object.assign(process.stdout, { isTTY: true });
+    try {
+      await expect(main(['node', 'skillcheck', 'check', './skills/skillcheck/SKILL.md', format])).rejects.toBe(error);
+      expect(setup).not.toHaveBeenCalled();
+      expect(notify).not.toHaveBeenCalled();
+    } finally {
+      Object.assign(process.stdin, { isTTY: stdin });
+      Object.assign(process.stdout, { isTTY: stdout });
+      provider.mockRestore();
+      setup.mockRestore();
+      notify.mockRestore();
+    }
+  });
+});
+
+describe('provider setup', () => {
+  it('offers all the models returned for the key and saves the exact selection', async () => {
+    const { runSetup } = await import('../src/cli/interactive.js');
+    const local = await import('../src/local-llm.js');
+    const prompts = await import('../src/ui/prompts.js');
+    const providers = await import('../src/providers/providers.js');
+    const config = await import('../src/config.js');
+    const models = Array.from({ length: 42 }, (_, index) => ({ id: `author/model-${index}`, name: `Model ${index}` }));
+    const chosen = models[41]!.id;
+    const probe = vi.spyOn(local, 'probeLocalLlm').mockResolvedValue(null);
+    const key = vi.spyOn(prompts, 'promptSecret').mockResolvedValue('fake-openrouter-key');
+    const verify = vi.spyOn(providers, 'verifyProviderKey').mockResolvedValue({ valid: true, models });
+    const select = vi.spyOn(prompts, 'selectMenuOption').mockResolvedValueOnce('openrouter').mockResolvedValueOnce(chosen);
+    const save = vi.spyOn(config, 'saveUserConfig').mockReturnValue('/tmp/test-config');
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const write = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+    try {
+      await runSetup();
+
+      expect(select.mock.calls[1]?.[2].map(({ value }) => value)).toEqual(models.map(({ id }) => id));
+      expect(save).toHaveBeenCalledWith(expect.objectContaining({
+        provider: 'openrouter', generatorModel: chosen, runnerModel: chosen, graderModel: chosen
+      }));
+    } finally {
+      for (const spy of [probe, key, verify, select, save, log, write]) spy.mockRestore();
+    }
+  });
+});
 
 describe('friendly CLI check command', () => {
   it('uses quick defaults without saving a result by default', () => {

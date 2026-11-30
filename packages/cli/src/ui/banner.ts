@@ -1,10 +1,13 @@
 import process from 'node:process';
-import { SYM, paint } from './theme.js';
+import { SYM, paint, truncateDisplay, visibleWidth } from './theme.js';
+import { terminalColumns } from './terminal.js';
 import { singleLine } from '../core/security/output.js';
 import { currentVersion } from '../version.js';
 
 const CONVENTIONAL_SKILL_FILES = ['SKILL.md', 'AGENTS.md', 'CLAUDE.md'];
 const REPO_URL = 'github.com/sx4im/skillcheck';
+const TAGLINE = 'Is your skill actually helping the model?';
+const INDENT = '  ';
 
 const GLYPH_ROWS = 6;
 const OUTLINE_CHARS = new Set(['═', '║', '╔', '╗', '╚', '╝']);
@@ -39,78 +42,51 @@ function paintBlocks(line: string, fill: Paint, outline: Paint): string {
   return out;
 }
 
-function renderWord(word: string, fillFor: (row: number) => Paint, outline: Paint): string[] {
-  const rows: string[] = [];
-  for (let r = 0; r < GLYPH_ROWS; r += 1) {
-    const row = Array.from(word)
-      .map((ch) => GLYPHS[ch]?.[r] ?? '')
-      .join(' ');
-    rows.push(paintBlocks(row, fillFor(r), outline));
-  }
-  return rows;
+function glyphRow(word: string, row: number): string {
+  return Array.from(word, (letter) => GLYPHS[letter]![row]!).join(' ');
 }
 
-const COMPACT_ROWS = 5;
-const COMPACT_GLYPHS: Record<string, string[]> = {
-  S: ['██████', '██    ', '██████', '    ██', '██████'],
-  K: ['██  ██', '██ ██ ', '████  ', '██ ██ ', '██  ██'],
-  I: ['██', '██', '██', '██', '██'],
-  L: ['██    ', '██    ', '██    ', '██    ', '██████'],
-  C: ['██████', '██    ', '██    ', '██    ', '██████'],
-  H: ['██  ██', '██  ██', '██████', '██  ██', '██  ██'],
-  E: ['██████', '██    ', '████  ', '██    ', '██████']
-};
+const ARTWORK_ROWS = Array.from({ length: GLYPH_ROWS }, (_, row) => ({
+  skill: glyphRow('SKILL', row),
+  check: glyphRow('CHECK', row)
+}));
+const ARTWORK_WIDTH = Math.max(...ARTWORK_ROWS.map(({ skill, check }) => INDENT.length * 2 + skill.length + check.length));
 
-function wordWidth(glyphs: Record<string, string[]>, word: string): number {
-  return Array.from(word).reduce(
-    (sum, ch, index) => sum + Array.from(glyphs[ch]?.[0] ?? '').length + (index > 0 ? 1 : 0),
-    0
-  );
-}
+type BannerMode = 'heading' | 'showcase';
 
-function renderCompactWord(word: string, fillFor: (row: number) => Paint): string[] {
-  const rows: string[] = [];
-  for (let r = 0; r < COMPACT_ROWS; r += 1) {
-    const row = Array.from(word)
-      .map((ch) => COMPACT_GLYPHS[ch]?.[r] ?? '')
-      .join(' ');
-    rows.push(paintBlocks(row, fillFor(r), fillFor(r)));
-  }
-  return rows;
-}
-
-export function bannerLines(): string[] {
-  const indent = '  ';
-  const gap = '  ';
+export function bannerLines(mode: BannerMode = 'heading'): string[] {
+  const stream = process.stdout;
+  const width = Math.max(1, terminalColumns(stream) - 1);
+  const indent = width >= 16 ? INDENT : '';
   const lines: string[] = [''];
-  const columns = process.stdout.columns;
+  const version = `v${currentVersion()}`;
+  const tagline = `${indent}${paint.bold(TAGLINE)}`;
 
-  const bigWidth = indent.length + wordWidth(GLYPHS, 'SKILL') + gap.length + wordWidth(GLYPHS, 'CHECK');
-  const compactWidth = indent.length + wordWidth(COMPACT_GLYPHS, 'SKILL') + gap.length + wordWidth(COMPACT_GLYPHS, 'CHECK');
-
-  if (columns === undefined || columns >= bigWidth) {
-    const skillRows = renderWord('SKILL', () => paint.bold, paint.bold);
-    const checkRows = renderWord('CHECK', (row) => paint.brand(row / (GLYPH_ROWS - 1)), paint.bold);
-    for (let r = 0; r < GLYPH_ROWS; r += 1) {
-      lines.push(indent + skillRows[r]! + gap + checkRows[r]!);
+  // Reserve the six-row artwork for help and demo. Live prompts need the space
+  // for choices and status, especially when the pane is resized.
+  if (mode === 'showcase' && stream.isTTY && stream.rows >= 24 && width >= ARTWORK_WIDTH + 8) {
+    for (const [row, { skill, check }] of ARTWORK_ROWS.entries()) {
+      lines.push(INDENT + paintBlocks(skill, paint.bold, paint.bold) + INDENT +
+        paintBlocks(check, paint.brand(row / (GLYPH_ROWS - 1)), paint.bold));
     }
-  } else if (columns >= compactWidth) {
-    const skillRows = renderCompactWord('SKILL', () => paint.bold);
-    const checkRows = renderCompactWord('CHECK', (row) => paint.brand(row / (COMPACT_ROWS - 1)));
-    for (let r = 0; r < COMPACT_ROWS; r += 1) {
-      lines.push(indent + skillRows[r]! + gap + checkRows[r]!);
-    }
+    lines.push(tagline, `${indent}${paint.dim(`${version} ${SYM.dot} ${REPO_URL}`)}`);
   } else {
-    lines.push(`${indent}${paint.bold('SKILL')}${paint.brand(0.5)('CHECK')}`);
+    const title = `${indent}${paint.bold('Skill')}${paint.brand(0.5)('Check')}`;
+    const heading = `${title} ${paint.dim(`${SYM.dot} ${version}`)}`;
+    if (visibleWidth(heading) <= width) {
+      lines.push(heading);
+    } else {
+      lines.push(truncateDisplay(title, width), truncateDisplay(indent + paint.dim(version), width));
+    }
+    if (visibleWidth(tagline) <= width) lines.push(tagline);
+    if (mode === 'showcase' && indent.length + REPO_URL.length <= width) lines.push(indent + paint.dim(REPO_URL));
   }
-  lines.push(`${indent}${paint.bold('Is your skill actually helping the model?')}`);
-  lines.push(`${indent}${paint.dim(`v${currentVersion()} ${SYM.dot} ${REPO_URL}`)}`);
   lines.push('');
   return lines;
 }
 
-export function printBanner(): void {
-  console.log(bannerLines().join('\n'));
+export function printBanner(mode?: BannerMode): void {
+  console.log(bannerLines(mode).join('\n'));
 }
 
 export function printCheckHeader(inputPath: string, tasks: number, trials: number): void {
@@ -121,7 +97,7 @@ export function printCheckHeader(inputPath: string, tasks: number, trials: numbe
 }
 
 export function printHelpUi(): void {
-  printBanner();
+  printBanner('showcase');
   const cmd = (name: string, blurb: string) =>
     console.log(`    ${paint.bold(name.padEnd(22))}${paint.dim(blurb)}`);
   const opt = (name: string, blurb: string) =>

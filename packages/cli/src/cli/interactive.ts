@@ -1,6 +1,7 @@
 import { saveUserConfig } from '../config.js';
 import { singleLine } from '../core/security/output.js';
 import { findWorkspaceSkills } from '../discovery.js';
+import { ConfigError } from '../errors.js';
 import { probeLocalLlm } from '../local-llm.js';
 import { verifyProviderKey, PROVIDER_NAMES } from '../providers/providers.js';
 import type { ProviderType } from '../providers/types.js';
@@ -35,7 +36,7 @@ export async function runSetup(): Promise<void> {
     : 'byok';
 
   if (mode === 'local' && localLlm) {
-    const modelOptions = localLlm.models.slice(0, 30).map((m, idx) => ({
+    const modelOptions = [...localLlm.models].sort((a, b) => a.localeCompare(b, 'en')).map((m, idx) => ({
       key: String(idx + 1),
       name: m,
       value: m
@@ -46,7 +47,8 @@ export async function runSetup(): Promise<void> {
       (await selectMenuOption(
         `Select Local Model (${localLlm.name.toUpperCase()})`,
         'Choose which locally installed model to evaluate with',
-        modelOptions
+        modelOptions,
+        { searchable: true }
       ));
 
     const savedPath = saveUserConfig({
@@ -88,9 +90,13 @@ export async function runSetup(): Promise<void> {
     printKeyChecking();
     const check = await verifyProviderKey(provider, apiKey);
 
-    if (check.valid && check.models.length > 0) {
-      console.log('verified.');
-      const modelOptions = check.models.slice(0, 30).map((m, idx) => ({
+    if (check.valid) {
+      if (check.models.length === 0) {
+        console.log('verified.');
+        throw new ConfigError(`${providerName} returned no models for this key. Check its model access and run setup again.`);
+      }
+      console.log(`verified. ${check.models.length} models available.`);
+      const modelOptions = check.models.map((m, idx) => ({
         key: String(idx + 1),
         name: m.id,
         value: m.id
@@ -98,8 +104,11 @@ export async function runSetup(): Promise<void> {
 
       const selectedModel = await selectMenuOption(
         `Select Model (${providerName})`,
-        'This model will be used for generator, runner, and grader roles (can be overridden via env)',
-        modelOptions
+        provider === 'openrouter'
+          ? 'Models sorted by ID. Press / and search :free to find free variants.'
+          : 'Models sorted by ID. Your selection sets the generator, runner, and grader.',
+        modelOptions,
+        { searchable: true }
       );
 
       const savedPath = saveUserConfig({

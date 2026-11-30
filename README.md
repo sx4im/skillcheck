@@ -96,7 +96,7 @@ npx @sx4im/skillcheck@latest demo
 
 ### Run an evaluation
 
-After installing, run setup to connect your provider. Skillcheck masks your key, fetches the available models, and saves your selection locally.
+After installing, run setup to connect your provider. Skillcheck masks your key, lists available models alphabetically by ID, and saves your selection locally. Press `/` to search the catalog. On OpenRouter, search `:free` for free variants.
 
 ```bash
 skillcheck setup

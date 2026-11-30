@@ -4,7 +4,7 @@ import { printBanner, printCheckHeader, printResultCard, startProgress } from '.
 import { paint } from './ui/theme.js';
 
 export async function runDemo(): Promise<void> {
-  printBanner();
+  printBanner('showcase');
   printCheckHeader('demo/SKILL.md (Code Review & Security Auditor)', 3, 3);
 
   const progress = startProgress();
