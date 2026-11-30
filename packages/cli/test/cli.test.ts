@@ -266,6 +266,7 @@ describe('help', () => {
   it('describes evaluation with blind grading instead of double-blind in check --help', async () => {
     const out = await runMain(['node', 'skillcheck', 'check', '--help']);
     expect(out).toContain('blind grading');
+    expect(out).toContain('--task-suite');
     expect(out).not.toContain('double-blind');
   });
 });

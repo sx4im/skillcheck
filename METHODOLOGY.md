@@ -60,6 +60,14 @@ provider to check 12 hand-labeled pass and fail examples. The script reports
 false passes and false failures separately. Use a larger domain-specific
 reference set for claims about judge accuracy.
 
+The companion skill also has an eight-scenario suite covering its CLI
+workflows. This checks whether answers name valid commands and explain their
+limits. It is a targeted check for this skill.
+
+```sh
+skillcheck check ./skills/skillcheck/SKILL.md --task-suite ./fixtures/companion-task-suite.json --tasks 8 --trials 1 --explain
+```
+
 ## Composition, routing, and audit
 
 `compose` uses a shared task suite. It pairs each baseline stack trial with

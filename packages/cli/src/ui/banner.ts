@@ -202,7 +202,8 @@ export function printCommandHelpUi(command: string): boolean {
     console.log(`    ${paint.accent('<path>')}                 ${paint.dim('Path to a Markdown file (.md) or a folder containing one.')}`);
     console.log(`                           ${paint.dim('Supported: SKILL.md, .cursorrules, CLAUDE.md, AGENTS.md, etc.')}`);
     sec('Options');
-    opt('--tasks N', 'evaluation tasks to generate (default 3, max 50)');
+    opt('--tasks N', 'evaluation tasks to generate or select (default 3, max 50)');
+    opt('--task-suite FILE', 'reuse a saved task suite without task generation');
     opt('--trials K', 'trials per task and arm (default 3, max 10)');
     opt('--domain TEXT', 'domain override for task generation');
     opt('--difficulty LEVEL', 'task difficulty: standard, hard, adversarial (default standard)');
