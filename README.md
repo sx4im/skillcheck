@@ -259,12 +259,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
 
       - name: Run Skillcheck evaluation
-        run: npx @sx4im/skillcheck@15.0.1 check ./SKILL.md --tasks 5 --trials 3 --json --output skillcheck-result.json
+        run: npx @sx4im/skillcheck@16.0.0 check ./SKILL.md --tasks 5 --trials 3 --json --output skillcheck-result.json
         env:
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
 ```
@@ -275,10 +275,10 @@ Code Scanning receives critical findings and CI still fails.
 
 ~~~yaml
 - name: Audit SKILL.md
-  run: npx @sx4im/skillcheck@15.0.1 audit ./SKILL.md --format sarif --output skillcheck.sarif
+  run: npx @sx4im/skillcheck@16.0.0 audit ./SKILL.md --format sarif --output skillcheck.sarif
 - name: Upload findings
   if: always() && hashFiles('skillcheck.sarif') != ''
-  uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+  uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
   with:
     sarif_file: skillcheck.sarif
 ~~~
@@ -414,9 +414,15 @@ coverage percentage.
 Every push and pull request runs [`ci.yml`](.github/workflows/ci.yml) (lint,
 typecheck, coverage, a clean build on Node 20, 22, 24 and 26, full test suite execution
 on Windows, a published-tarball validation, and offline website tests). It
-makes no model calls, so it runs on forks too. Pushing a version tag that matches the package version on main triggers
-[`release.yml`](.github/workflows/release.yml), which publishes to npm with
-cryptographic provenance and verifies that attestations are recorded on the registry.
+makes no model calls, so it runs on forks too.
+
+Pushing a matching version tag for a commit on `main` triggers
+[`release.yml`](.github/workflows/release.yml). The workflow uses
+[npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) and verifies
+the signed provenance against the tested tarball. Maintainers can select
+**Actions → release → Run workflow** on `main` to test authentication without
+uploading a package.
+
 Separately, a scheduled [rot workflow](.github/workflows/rot.yml) re-runs the live
 corpus weekly and opens a PR when a skill's verdict regresses.
 

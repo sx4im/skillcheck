@@ -141,7 +141,11 @@ jobs:
             echo "::error::tarball contains files that should not be published"
             exit 1
           fi
-      - run: npm publish --dry-run
+      - name: Rehearse publishing in the disposable checkout
+        run: |
+          # npm rejects a dry run of an already published version.
+          npm pkg set version="0.0.0-ci.${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}"
+          npm publish --dry-run --ignore-scripts --access public --tag ci-preview --fetch-timeout=30000 --fetch-retries=1
 
   skill-audit-upload:
     name: Upload skill audit to code scanning

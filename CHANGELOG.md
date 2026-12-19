@@ -6,15 +6,37 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Release automation
+
+- Use npm trusted publishing for version tags. Maintainers can test authentication from the **release** workflow on `main` without publishing a version.
+- Allow time for both the tarball and provenance to reach the npm registry. CI now rehearses publication with a temporary version so checks keep working after a release.
+
 ## [16.0.0] - 2026-12-19
 
-- **Breaking change for automation.** Supply `--models` when running `matrix` or `compare` outside a terminal or with `--json`. For example, use `skillcheck matrix ./SKILL.md --models model-a,model-b --json` with two IDs from your provider. Interactive runs can choose models from the provider’s live list.
-- Compare runners on a shared task suite and grader. Use `--task-suite` to repeat a comparison.
-- Generate a repository badge and public evidence summary with `verify --badge` after a successful full verification.
-- Improve terminal layouts on narrow screens, show paired trial progress and preserve repeated trials across interrupted evaluations.
-- Accept a leading UTF-8 byte order mark in task suites (#155). Retry compatible requests when providers explicitly reject a sampling or token parameter (#153).
-- Inspect local JSON and measured examples from three public skills on the website. The offline CLI demo remains simulated.
-- Use Node.js 26.15.1 LTS for development and packaging. Keep compatibility checks on Node 20, 22 and 24.
+### Breaking change for scripts
+
+`matrix` and its alias `compare` now require `--models` in noninteractive runs and whenever you use `--json`. Replace `model-a` and `model-b` with model IDs from your provider.
+
+```sh
+skillcheck matrix ./SKILL.md --models model-a,model-b --json
+```
+
+### Added
+
+- Choose two available models interactively. Each runner receives the same skill snapshot and tasks, and the grader stays fixed. Use `--task-suite tasks.json` to repeat the comparison later.
+- Run `skillcheck verify result.json --badge` to generate a **SkillCheck Verified** SVG and a summary of both runs. The full rerun must reproduce a **HELPS** verdict with an effect inside the original 95% interval. [See the eligibility rules](README.md#badges-for-your-repository).
+- Inspect local JSON reports in the [report viewer](https://www.skillcheck.page/#leaderboard) alongside [three measured benchmarks](dashboard/README.md#public-benchmarks). The CLI demo remains an offline simulation.
+
+### Changed
+
+- The terminal layout adapts to narrow windows and shows progress for paired trials.
+- Development and packaging use Node.js 26.15.1 LTS. The CLI still supports Node.js 20 and later.
+
+### Fixed
+
+- Resuming an interrupted evaluation preserves repeated trials. Badge links resolve correctly on Windows paths with short names.
+- Task suites can start with a UTF-8 byte order mark ([#155](https://github.com/sx4im/skillcheck/pull/155)).
+- When a provider explicitly rejects a sampling or token parameter, SkillCheck retries with compatible settings ([#153](https://github.com/sx4im/skillcheck/pull/153)).
 
 ## [15.0.1] - 2026-11-30
 
