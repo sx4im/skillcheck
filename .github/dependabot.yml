@@ -9,6 +9,7 @@ updates:
     groups:
       dev-dependencies:
         dependency-type: development
+        update-types: [minor, patch]
 
   # Hosted dashboard (separate lockfile)
   - package-ecosystem: npm
@@ -22,3 +23,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    groups:
+      # CodeQL refuses to analyze a database prepared by a different action version.
+      codeql:
+        patterns:
+          - "github/codeql-action*"

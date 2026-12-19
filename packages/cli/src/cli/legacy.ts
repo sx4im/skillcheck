@@ -8,7 +8,7 @@ import type { TaskDifficulty } from '../types.js';
 import { logoutUser } from '../config.js';
 import type { CorpusRunOptions } from '../corpus.js';
 import { evalSkill, type EvalOptions, type EvalResult } from '../eval.js';
-import { loadProviderConfig, resolveActiveProvider } from '../env.js';
+import { resolveActiveProvider } from '../env.js';
 import type { RotOptions } from '../rot.js';
 import { validateSkillInput } from './input.js';
 import { findClosestCommand, printCheckHeader } from '../ui/banner.js';
@@ -22,7 +22,7 @@ import { installGitHook, runPreCommitCheck } from '../hook.js';
 
 // Commands that emit machine-readable output or run unattended — never interrupt
 // these with the interactive "update available?" prompt.
-const MACHINE_COMMANDS = new Set(['eval', 'm0', 'corpus', 'rot', 'verify', 'matrix', 'demo', 'completion', 'hook']);
+const MACHINE_COMMANDS = new Set(['eval', 'm0', 'corpus', 'rot', 'verify', 'matrix', 'compare', 'demo', '--demo', 'completion', 'hook']);
 
 async function ensureProviderConfigured(mode: 'auto' | 'setup' | 'unattended' = 'auto'): Promise<void> {
   if (mode !== 'setup') {
@@ -165,7 +165,7 @@ export function parseCheckOptions(argv: string[], startIndex = 3): CheckOptions 
     output: evalOptions.output,
     clipboard: hasFlag(argv, '--clipboard'),
     inspect: hasFlag(argv, '--inspect'),
-    effortPinned: readOption(argv, '--tasks') !== undefined || readOption(argv, '--trials') !== undefined
+    effortPinned: Boolean(evalOptions.taskSuite || evalOptions.tasksExplicit || readOption(argv, '--trials'))
   };
 }
 
@@ -199,106 +199,6 @@ function parseCorpusRunOptions(argv: string[]): CorpusRunOptions {
   };
 }
 
-interface MatrixOptions {
-  inputPath: string;
-  models: string[];
-  /** True when the user passed --models; false means the default list applies. */
-  modelsPinned: boolean;
-  tasks: number;
-  trials: number;
-  concurrency: number;
-  json: boolean;
-}
-
-// Default matrix models use NIM/OpenRouter namespace ids; they only resolve on
-// providers that serve many vendors' models under one key.
-const DEFAULT_MATRIX_MODELS = ['openai/gpt-6-sol', 'anthropic/claude-opus-5.5', 'google/gemini-3.8-flash', 'openai/gpt-oss-120b'];
-const MULTI_MODEL_PROVIDERS = new Set(['nvidia', 'openrouter']);
-
-function parseMatrixOptions(argv: string[], startIndex = 3): MatrixOptions {
-  const { path: inputPath, index: inputIndex } = findInputArgument(argv, startIndex);
-  if (!inputPath) {
-    throw new ValidationError('Usage: skillcheck matrix <path> [--models model1,model2] [--tasks N] [--trials K] [--concurrency C]');
-  }
-  assertKnownOptions(
-    argv,
-    startIndex,
-    ['--models', '--tasks', '--trials', '--concurrency'],
-    ['--json'],
-    inputIndex
-  );
-
-  const rawModels = readOption(argv, '--models');
-  const models = rawModels
-    ? rawModels.split(',').map((m) => m.trim()).filter(Boolean)
-    : DEFAULT_MATRIX_MODELS;
-
-  return {
-    inputPath,
-    models,
-    modelsPinned: rawModels !== undefined,
-    tasks: readNumberOption(argv, '--tasks', 3, MAX_TASKS),
-    trials: readNumberOption(argv, '--trials', 3, MAX_TRIALS),
-    concurrency: readNumberOption(argv, '--concurrency', 4, MAX_CONCURRENCY),
-    json: hasFlag(argv, '--json')
-  };
-}
-
-interface MatrixEntry {
-  model: string;
-  verdict: string;
-  score: number;
-  effectPp: number;
-}
-
-async function runMatrix(options: MatrixOptions): Promise<{ matrix: MatrixEntry[] }> {
-  await validateSkillInput(options.inputPath);
-  await ensureProviderConfigured(options.json ? 'unattended' : 'auto');
-
-  if (!options.modelsPinned && !MULTI_MODEL_PROVIDERS.has(loadProviderConfig().provider)) {
-    throw new Error(
-      `The default matrix models use NIM-style ids that only resolve on multi-vendor providers (NIM, OpenRouter). Pass --models with ids your active provider serves.`
-    );
-  }
-
-  const results: MatrixEntry[] = [];
-
-  for (const model of options.models) {
-    const res = await evalSkill({
-      inputPath: options.inputPath,
-      tasks: options.tasks,
-      trials: options.trials,
-      concurrency: options.concurrency,
-      mode: 'forced',
-      runner: model
-    });
-
-    results.push({
-      model,
-      verdict: res.result.verdict,
-      score: res.result.satisfaction,
-      effectPp: res.result.effect_pp
-    });
-  }
-
-  if (!options.json) {
-    console.log('\n┌─────────────────────────────────────────────────────────────┐');
-    console.log('│                    SKILLCHECK MATRIX                        │');
-    console.log('├──────────────────────────────────────┬──────────┬───────────┤');
-    console.log('│ Model                                │ Verdict  │ Score     │');
-    console.log('├──────────────────────────────────────┼──────────┼───────────┤');
-    for (const r of results) {
-      const m = singleLine(r.model).padEnd(36).slice(0, 36);
-      const v = r.verdict.padEnd(8);
-      const s = `${r.score.toFixed(1)}%`.padStart(9);
-      console.log(`│ ${m} │ ${v} │ ${s} │`);
-    }
-    console.log('└──────────────────────────────────────┴──────────┴───────────┘\n');
-  }
-
-  return { matrix: results };
-}
-
 // Direct invocations (`skillcheck check ./SKILL.md`) get a compact one-line
 // header; the interactive flow already showed the hero banner, so it passes
 // 'none'. Validation runs first so a bad path fails before any UI is drawn.
@@ -307,8 +207,8 @@ async function runCheck(options: CheckOptions, header: 'compact' | 'none' = 'com
   const interactive = !options.json && !options.markdown && process.stdin.isTTY === true && process.stdout.isTTY === true;
   await ensureProviderConfigured(interactive ? 'auto' : 'unattended');
 
-  // A direct `check <path>` on a TTY that didn't pin --tasks/--trials gets the same
-  // effort menu as the no-arg flow, instead of silently running at the defaults.
+  // An explicit suite can have many more tasks than any preset. Never show
+  // a preset's time or task count for a run that will use the entire file.
   let pickedEffort = false;
   if (interactive && !options.effortPinned) {
     const { selectEffort } = await import('../ui/prompts.js');
@@ -321,7 +221,8 @@ async function runCheck(options: CheckOptions, header: 'compact' | 'none' = 'com
   // Skip the compact header when we just showed the effort menu — its confirmation
   // line ("✓ Effort  Standard · 3 tasks × 3 trials") already states the run size.
   if (header === 'compact' && !options.json && !options.markdown && !pickedEffort) {
-    printCheckHeader(options.evalOptions.inputPath, options.evalOptions.tasks, options.evalOptions.trials);
+    const { inputPath, taskSuite, tasks, trials } = options.evalOptions;
+    printCheckHeader(inputPath, taskSuite ? undefined : tasks, trials);
   }
 
   // The per-task breakdown reuses the outputs the run already produced (no extra
@@ -331,16 +232,22 @@ async function runCheck(options: CheckOptions, header: 'compact' | 'none' = 'com
   options.evalOptions.explain = explicitExplain || interactive;
 
   const progress = options.json ? undefined : startProgress();
+  // Avoid writing warnings through a live spinner. Keep machine-mode
+  // warnings on stderr even when stdout is redirected to a report file.
+  const warnings: string[] = [];
   let result: EvalResult;
   try {
     result = await evalSkill({
       ...options.evalOptions,
+      onWarning: message => warnings.push(singleLine(message)),
       onProgress: progress ? (event) => progress.update(event) : undefined
     });
     progress?.finish();
   } catch (error) {
     progress?.fail();
     throw error;
+  } finally {
+    for (const warning of warnings) console.error(warning);
   }
   enforceQuality(result.result.verdict, options.failOn);
   if (options.json) {
@@ -377,7 +284,7 @@ async function runCheck(options: CheckOptions, header: 'compact' | 'none' = 'com
   }
   if (interactive && !options.inspect) {
     const { promptText } = await import('../ui/prompts.js');
-    const answer = (await promptText('Press [i] to inspect in Skillcheck Lens, [y] for breakdown, or [Enter] to finish: ')).trim().toLowerCase();
+    const answer = (await promptText('[i] Inspect  [y] Explain  [Enter] Finish  ')).trim().toLowerCase();
     if (answer === 'i' || answer === 'inspect') {
       const { openInspector } = await import('../ui/inspector.js');
       await openInspector(safeResult);
@@ -427,9 +334,10 @@ export async function runLegacy(argv: string[]): Promise<void> {
     return;
   }
 
-  if (command === 'demo' || argv.includes('--demo')) {
+  if (command === 'demo' || command === '--demo') {
     const { runDemo } = await import('../demo.js');
-    await runDemo();
+    assertKnownOptions(argv, 3, ['--output'], ['--json', '--inspect']);
+    await runDemo({ output: readOption(argv, '--output'), json: hasFlag(argv, '--json'), inspect: hasFlag(argv, '--inspect') });
     return;
   }
 
@@ -479,14 +387,21 @@ export async function runLegacy(argv: string[]): Promise<void> {
   if (command === 'verify') {
     const { path: resultPath, index: inputIndex } = findInputArgument(argv, 3);
     if (!resultPath) {
-      throw new ValidationError('Usage: skillcheck verify <result.json> [--sample n]');
+      throw new ValidationError('Usage: skillcheck verify <result.json> [--sample N | --badge]');
     }
-    assertKnownOptions(argv, 3, ['--sample'], [], inputIndex);
-    const result = await verifyResult({
-      resultPath,
-      sample: readNumberOption(argv, '--sample', 3, MAX_TASKS)
-    });
+    assertKnownOptions(argv, 3, ['--sample'], ['--badge'], inputIndex);
+    const badge = hasFlag(argv, '--badge');
+    if (badge && readOption(argv, '--sample') !== undefined) {
+      throw new ValidationError('--badge reruns the full saved suite. Remove --sample to continue.');
+    }
+    const result = await verifyResult(badge
+      ? { resultPath, badge }
+      : { resultPath, sample: readNumberOption(argv, '--sample', 3, MAX_TASKS) });
     console.log(stringifySafe(result));
+    if (badge && !result.passed) {
+      console.error('No badge issued. The rerun must reach HELPS with an effect inside the saved interval.');
+      process.exitCode = 3;
+    }
     return;
   }
 
@@ -509,11 +424,11 @@ export async function runLegacy(argv: string[]): Promise<void> {
   }
 
   if (command === 'matrix' || command === 'compare') {
-    const options = parseMatrixOptions(argv, 3);
-    const result = await runMatrix(options);
-    if (options.json) {
-      console.log(stringifySafe(result));
-    }
+    const { parseMatrixOptions, runMatrix } = await import('./matrix.js');
+    const options = parseMatrixOptions(argv);
+    await validateSkillInput(options.inputPath);
+    await ensureProviderConfigured(options.json ? 'unattended' : 'auto');
+    await runMatrix(options);
     return;
   }
 

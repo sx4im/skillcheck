@@ -15,8 +15,6 @@ export function drawLines(lines: string[], previousRows: number): number {
   clearFrame(previousRows);
   process.stdout.write(lines.map((line) => `\x1b[2K${line}`).join('\n') + '\n');
   const columns = terminalColumns(process.stdout);
-  // ponytail: These menus use fixed copy and model IDs. Count display cells
-  // with a Unicode width library if menu labels start needing wide glyphs.
   return lines.reduce((rows, line) => rows + Math.max(1, Math.ceil(visibleWidth(line) / columns)), 0);
 }
 

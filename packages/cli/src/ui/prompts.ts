@@ -1,7 +1,7 @@
 import { singleLine } from '../core/security/output.js';
 import process from 'node:process';
 import { createInterface } from 'node:readline/promises';
-import { SYM, padDisplay, paint, truncateDisplay, visibleWidth } from './theme.js';
+import { SYM, layoutWidth, padDisplay, paint, truncateDisplay, visibleWidth } from './theme.js';
 import { CancelledError, visibleWindow, wrapIndex } from './picker.js';
 import { clearFrame, drawLines, terminalColumns, withRawMode } from './terminal.js';
 
@@ -102,9 +102,9 @@ export function estimateLabel(tasks: number, trials: number): string {
 }
 
 const EFFORT_LEVELS: EffortLevel[] = [
-  { key: '1', name: 'Quick', tasks: 2, trials: 1, blurb: 'exploratory — single trial, not launch-quality' },
-  { key: '2', name: 'Standard', tasks: 3, trials: 3, blurb: 'recommended' },
-  { key: '3', name: 'Thorough', tasks: 5, trials: 3, blurb: 'most confident verdict' }
+  { key: '1', name: 'Quick', tasks: 2, trials: 1, blurb: 'exploratory' },
+  { key: '2', name: 'Standard', tasks: 3, trials: 3, blurb: 'small sample' },
+  { key: '3', name: 'Thorough', tasks: 5, trials: 3, blurb: 'broader coverage' }
 ];
 
 export interface EffortChoice {
@@ -119,22 +119,22 @@ function effortChoice(level: EffortLevel): EffortChoice {
 }
 
 function effortMenuLines(selected: number, eyebrow: string): string[] {
-  const lines: string[] = [];
-  lines.push(`  ${paint.accent(eyebrow)}  ${paint.bold('How thorough should this check be?')}`);
-  lines.push(`  ${paint.dim('More tasks mean a more confident verdict — and a little more time.')}`);
-  lines.push('');
+  const width = layoutWidth(process.stdout, 100);
+  const height = process.stdout.rows || 24;
+  const lines = [`  ${paint.accent(eyebrow)}  ${paint.bold('Choose effort')}`];
+  if (height >= 9) lines.push(`  ${paint.dim('More tasks cover more cases and use more model calls.')}`, '');
   for (const [index, level] of EFFORT_LEVELS.entries()) {
     const active = index === selected;
     const pointer = active ? paint.accent(SYM.pointer) : ' ';
-    const name = active ? paint.bold(level.name.padEnd(9)) : paint.dim(level.name.padEnd(9));
-    const scope = `${level.tasks} tasks × ${level.trials} trial${level.trials > 1 ? 's' : ''}`;
-    const estimate = paint.accent(`[${estimateLabel(level.tasks, level.trials)}]`);
-    const blurb = active ? paint.dim(`  ${level.blurb}`) : '';
-    lines.push(`  ${pointer} ${name} ${paint.dim(scope.padEnd(19))}${estimate}${blurb}`);
+    const name = (active ? paint.bold : paint.dim)(level.name.padEnd(9));
+    const scope = width < 48 ? `${level.tasks} × ${level.trials}` : `${level.tasks} tasks × ${level.trials} trial${level.trials > 1 ? 's' : ''}`.padEnd(19);
+    const cost = width < 48 ? `${callsFor(level.tasks, level.trials)} calls` : estimateLabel(level.tasks, level.trials);
+    const blurb = active && width >= 66 ? paint.dim('  ' + level.blurb) : '';
+    lines.push(`  ${pointer} ${name} ${scope}  ${paint.accent(cost)}${blurb}`);
   }
-  lines.push('');
-  lines.push(`  ${paint.dim(`↑/↓ choose ${SYM.dot} Enter run ${SYM.dot} 1–3 jump`)}`);
-  return lines;
+  if (height >= 9) lines.push('');
+  lines.push(paint.dim('  ↑↓ choose · Enter run · Esc quit'));
+  return lines.map((line) => truncateDisplay(line, width));
 }
 
 export async function runMenuSelectionLoop(
@@ -169,7 +169,7 @@ export async function runMenuSelectionLoop(
         if (key.ctrl && key.name === 'c') {
           throw new CancelledError('Selection cancelled.');
         }
-        if (options?.cancelOnQ && query === undefined && input === 'q') {
+        if (query === undefined && (key.name === 'escape' || (options?.cancelOnQ && input === 'q'))) {
           throw new CancelledError('Selection cancelled.');
         }
         if (options?.filter) {
@@ -228,6 +228,7 @@ export async function selectEffort(eyebrow = 'Step 2 of 2'): Promise<EffortChoic
     defaultIndex,
     (index) => effortMenuLines(index, eyebrow),
     {
+      cancelOnQ: true,
       onInput: (input) => {
         const jump = EFFORT_LEVELS.findIndex((level) => level.key === input);
         return jump === -1 ? undefined : jump;
@@ -266,25 +267,23 @@ export async function selectMenuOption<T = string>(
     return matching.length;
   };
   const renderLines = (selected: number, query?: string): string[] => {
+    const width = layoutWidth(process.stdout, 108);
+    const height = process.stdout.rows || 24;
     const lines: string[] = [];
     lines.push(`  ${paint.accent(SYM.diamond)} ${paint.bold(title)}`);
-    if (subtitle) {
+    if (subtitle && height >= 10) {
       lines.push(`  ${paint.dim(subtitle)}`);
     }
     if (query !== undefined) {
       lines.push(`  ${paint.accent('Search')} ${paint.bold(singleLine(query))} ${paint.dim(`${SYM.dot} ${matching.length} matches`)}`);
     }
-    lines.push('');
+    if (height >= 10) lines.push('');
 
-    const maxLines = Math.max(1, Math.min(12, (process.stdout.rows || 24) - 8));
+    const maxLines = Math.max(1, Math.min(14, height - lines.length - 3));
     const window = visibleWindow(matching, selected, maxLines);
     const offset = window.offset;
     const visible = window.items;
     if (matching.length === 0) lines.push(`  ${paint.dim('No matches')}`);
-
-    if (offset > 0) {
-      lines.push(`    ${paint.dim(`↑ ${offset} more`)}`);
-    }
 
     for (const [index, option] of visible.entries()) {
       const realIndex = offset + index;
@@ -295,15 +294,10 @@ export async function selectMenuOption<T = string>(
       lines.push(`  ${pointer} ${blurb ? padDisplay(name, 28) + blurb : name}`);
     }
 
-    const below = matching.length - (offset + visible.length);
-    if (below > 0) {
-      lines.push(`    ${paint.dim(`↓ ${below} more`)}`);
-    }
-
-    lines.push('');
-    const searchHelp = query !== undefined ? ` ${SYM.dot} Esc clear search` : settings?.searchable ? ` ${SYM.dot} / search` : '';
-    lines.push(`  ${paint.dim(`↑/↓ move ${SYM.dot} Enter choose${searchHelp}`)}`);
-    return lines;
+    const position = matching.length ? `${selected + 1}/${matching.length}  ` : '';
+    const searchHelp = query !== undefined ? 'Esc clear' : settings?.searchable ? '/ search' : 'Esc quit';
+    lines.push(paint.dim(`  ${position}${searchHelp} · ↑↓ move · Enter choose`));
+    return lines.map((line) => truncateDisplay(line, width));
   };
 
   const selected = await runMenuSelectionLoop(

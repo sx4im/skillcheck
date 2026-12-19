@@ -1,6 +1,6 @@
 # Methodology
 
-This document describes how `skillcheck` measures skill effectiveness in v1.
+This document describes how `skillcheck` measures the effect of including a skill in a text prompt.
 
 ## What Is Measured
 
@@ -31,7 +31,7 @@ The task generator receives only the normalized `domain`. It never receives the 
 
 Headings are used as the declared domain when front matter is absent. However, a heading that is itself an instruction (e.g. `# Always write concise commit messages`) leaks into task generation, causing generated tasks to test that exact rule. Use `--domain "<neutral topic>"` for a blind run with an unprompted task generator.
 
-For each run, the generator creates `2N` tasks and `skillcheck` deterministically samples `N` tasks. This reduces dependence on a single generation order while preserving reproducibility for the same domain and generator model.
+The generator requests twice the target count. SkillCheck shuffles the returned candidates with a seed derived from the domain and generator model, then takes up to the target count. A new generation can produce different candidates with the same seed. Supply `--task-suite` to keep prompts and criteria fixed. A `matrix` run shares one suite and grader across runners.
 
 Generated tasks ask for a text answer and include any input fixtures they need.
 The runner has no filesystem, tools, or network access. Use a task suite
@@ -94,25 +94,27 @@ with-skill failure.
 
 ## Scoring
 
-`effect_pp` is:
+The two pass rates are fractions between 0 and 1. The CLI reports their difference in percentage points.
 
 ```text
-mean(with_skill_pass_rate) - mean(no_skill_pass_rate)
+effect_pp = 100 × (mean(with_skill_pass_rate) - mean(no_skill_pass_rate))
 ```
 
-The confidence interval is a paired bootstrap over task/trial observations. Verdicts are:
+The CLI pairs outcomes by task and trial. It resamples those pairs with replacement 1,000 times and takes the 2.5th and 97.5th percentiles. The resulting interval determines the verdict.
 
 - `helps`: the full CI is above zero
 - `placebo`: the CI overlaps zero
 - `harms`: the full CI is below zero
 
-Results also report token overhead and value per 1k extra prompt tokens.
+The display score adds the mean bootstrap effect in percentage points to 50, rounds to one decimal and clamps to the range 0–100. It is a transformation of the effect. It cannot measure absolute skill quality or confidence.
+
+Results also report token overhead and the observed effect per 1,000 extra prompt tokens. Providers that omit usage data can leave both metrics at zero.
 
 ## Calibration
 
-Statistical evaluations based on small numbers of tasks can exhibit elevated false discovery rates (Type I errors). When evaluated tasks are fewer than 5, `skillcheck` emits a warning and sets `low_sample: true` in the JSON result to maintain scientific honesty.
+Several trials can share the same task-specific effect. Resampling individual pairs can underestimate uncertainty across new tasks. SkillCheck flags runs with fewer than five tasks using `low_sample: true`. Five tasks can still be too few to represent a domain.
 
-### Empirical False Discovery Rates under True Null
+### Simulated false verdict rates under a true null
 
 Using the seeded Monte Carlo simulation (`node scripts/simulate-null.mjs`, seed 42, 2,500 replications per condition, importing `dist/src/score.js`), false HELPS and false HARMS rates were evaluated under a true null hypothesis (population mean effect = 0.0 pp) across effort profiles and per-task effect spreads:
 
@@ -137,7 +139,7 @@ Varying trial counts on few tasks demonstrates that extra trials on the same tas
 
 Under moderate heterogeneity (SD = 0.30), increasing trials on 2 tasks from 1 to 10 trials raises the false verdict rate from 13.96% to 22.80% because repeated trials reduce noise around an unrepresentative task sample without expanding domain coverage. Conversely, evaluating 10 tasks with 1 trial each (Total N = 10) holds false verdict rates to 6.84%.
 
-The nominal ~5% false discovery rate holds only when every task responds the same way to the skill (SD = 0.00). When per-task effects vary across a domain (SD = 0.15 to 0.50), false verdict rates range from 9.8% to 18.7% for Standard (3 tasks) and 6.0% to 15.3% for Thorough (5 tasks). When fewer than 5 tasks are evaluated, false verdict rates exceed ~11% when effects vary moderately or more (sd 0.30 or higher), so `skillcheck` sets `low_sample: true` and warns that verdicts can be wrong more often than the nominal 95% interval suggests.
+Even when every task has the same expected effect, the Standard profile gives a false verdict in 7.56% of these simulations. At moderate variation, that rises to 12.76%. These rates depend on the simulation assumptions. A nominal 95% interval does not guarantee a 5% false verdict rate on a particular workload.
 
 ### Simulation Assumptions
 
@@ -150,7 +152,7 @@ The nominal ~5% false discovery rate holds only when every task responds the sam
 
 ## Reproducibility
 
-Every published result records:
+A live check saved with `--output` records the following information.
 
 - skill source
 - skill instruction hash
@@ -160,11 +162,17 @@ Every published result records:
 - transcript hashes
 - run date
 
-`skillcheck verify <result.json>` reruns a sample of tasks and checks whether the measured effect remains inside the published confidence interval.
+`skillcheck verify <result.json>` checks the instruction hash and the original selected task definitions when available. It runs the first three tasks by default, or up to `--sample N`, with fresh calls through the currently configured provider and models. It reports whether the new effect falls inside the saved interval. A different task subset, sampling variation or a model change can alter this comparison. Simulated demo files have no live task suite to verify.
+
+### SkillCheck Verified
+
+`skillcheck verify result.json --badge` checks a complete saved comparison with at least five distinct prompts. The skill content hash, ordered task definitions, runner and grader model IDs must match. Every selected task is rerun for the original number of trials with the cache disabled. Both 95% intervals must lie above zero and the new effect must fall within the saved interval. A failed rerun produces no badge.
+
+The SVG links through Markdown to a short summary with the verification date, input hashes and both effects. The maintainer controls these files. Anyone can copy an SVG, and model aliases can change over time. Repeating a fixed suite tests repeatability on those inputs. It cannot establish generalization to unseen tasks, independent certification, or safety.
 
 ## Rot Detection
 
-Rot detection groups result history by normalized skill name plus instruction hash. A skill is flagged as rot only when a previous result was `helps` and the latest result is `placebo` or `harms`.
+Rot detection groups result history by normalized skill name, instruction hash and difficulty. A skill is flagged as rot only when a previous result was `helps` and the latest result is `placebo` or `harms`.
 
 The leaderboard renders the latest rot status and the per-skill history timeline.
 

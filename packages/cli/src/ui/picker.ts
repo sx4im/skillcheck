@@ -5,7 +5,7 @@ import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import { exitOnInterrupt, withRawMode } from './terminal.js';
-import { SYM, padDisplay, paint, truncateDisplay } from './theme.js';
+import { SYM, layoutWidth, padDisplay, paint, truncateDisplay, visibleWidth } from './theme.js';
 import { bannerLines, printBanner } from './banner.js';
 
 export { validateSkillInput, directoryHasMarkdown, supportedSkillFilesText };
@@ -80,9 +80,6 @@ export function wrapIndex(selected: number, delta: number, length: number): numb
   return (selected + delta + length) % length;
 }
 
-const PICKER_WINDOW = 10;
-const PICKER_LABEL_WIDTH = 34;
-
 export function filterPickerEntries(entries: PickerEntry[], query: string): PickerEntry[] {
   const clean = query.trim().toLowerCase();
   if (!clean) return entries;
@@ -93,59 +90,38 @@ export function filterPickerEntries(entries: PickerEntry[], query: string): Pick
   });
 }
 
-function renderPicker(
-  currentDir: string,
-  entries: PickerEntry[],
-  selected: number,
-  message?: string,
-  filterQuery = ''
-): void {
-  const out: string[] = [...bannerLines()];
-  const runnableCount = entries.filter((entry) => entry.runnable).length;
-  out.push(`  ${paint.accent('Step 1 of 2')}  ${paint.bold('Choose the skill file you want to check')}`);
-  out.push(`  ${paint.dim('Pick any')} ${paint.ok('green .md file')}${paint.dim('. Open a')} ${paint.accent('blue folder')} ${paint.dim('to look inside it.')}`);
-  out.push(`  ${paint.dim('Folder:')} ${truncateDisplay(singleLine(currentDir), 60)}  ${paint.dim(`${SYM.dot} ${runnableCount} markdown file${runnableCount === 1 ? '' : 's'} here`)}`);
-
-  if (filterQuery) {
-    out.push(`  ${paint.accent('Filter:')} ${paint.bold(filterQuery)} ${paint.dim('(type to refine, Backspace/Esc to clear)')}`);
+export function pickerLines(
+  currentDir: string, entries: PickerEntry[], selected: number, message?: string, filter = '',
+  width = layoutWidth(process.stdout, 100), height = process.stdout.rows || 24
+): string[] {
+  const lines: string[] = [];
+  const compact = width < 52;
+  if (height >= 18) lines.push(...bannerLines());
+  if (height >= 6) lines.push(`  ${paint.accent('1/2')}  ${paint.bold('Choose a skill file')}`);
+  if (height >= 8) {
+    const dir = singleLine(currentDir);
+    lines.push(paint.dim('  ' + (visibleWidth(dir) <= width - 2 ? dir : '…/' + path.basename(dir))));
   }
-  out.push('');
-
-  if (message) {
-    out.push(`  ${paint.warn(message)}`);
-    out.push('');
-  }
-
-  const window = visibleWindow(entries, selected, PICKER_WINDOW);
-  if (window.offset > 0) {
-    out.push(`    ${paint.dim(`↑ ${window.offset} more`)}`);
-  }
+  if (filter) lines.push(`  ${paint.accent('Filter')}  ${paint.bold(filter)}`);
+  if (message) lines.push(`  ${paint.warn(message)}`);
+  if (height >= 12) lines.push('');
+  const count = Math.max(1, Math.min(20, height - lines.length - 2));
+  const window = visibleWindow(entries, selected, count);
+  const labelWidth = Math.min(64, width - (compact ? 4 : 22));
   for (const [index, entry] of window.items.entries()) {
-    const realIndex = window.offset + index;
-    const isSelected = realIndex === selected;
-    const pointer = isSelected ? paint.accent(SYM.pointer) : ' ';
-    const rawLabel = truncateDisplay(singleLine(entry.label), PICKER_LABEL_WIDTH);
-    let label: string;
-    if (isSelected) {
-      label = paint.bold(rawLabel);
-    } else if (entry.kind === 'directory' || entry.kind === 'parent') {
-      label = paint.accent(rawLabel);
-    } else if (entry.runnable) {
-      label = paint.ok(rawLabel);
-    } else {
-      label = paint.dim(rawLabel);
-    }
-    const note = entry.runnable ? paint.ok(entry.note) : paint.dim(entry.note);
-    out.push(`  ${pointer} ${padDisplay(label, PICKER_LABEL_WIDTH)} ${note}`);
+    const active = window.offset + index === selected;
+    const pointer = active ? paint.accent(SYM.pointer) : ' ';
+    const style = entry.kind !== 'file' ? paint.accent : entry.runnable ? paint.ok : paint.dim;
+    const label = truncateDisplay(singleLine(entry.label), labelWidth);
+    const note = compact ? '' : '  ' + paint.dim(entry.note);
+    lines.push(`  ${pointer} ${padDisplay(active ? paint.bold(label) : style(label), labelWidth)}${note}`);
   }
-  const below = entries.length - (window.offset + window.items.length);
-  if (below > 0) {
-    out.push(`    ${paint.dim(`↓ ${below} more`)}`);
-  }
-  out.push('');
-  out.push(`  ${paint.dim(`Type to search ${SYM.dot} ↑/↓ or j/k move ${SYM.dot} Enter open/select ${SYM.dot} Esc clear/quit`)}`);
-  out.push('');
-  process.stdout.write(`\x1b[2J\x1b[H${out.join('\n')}\n`);
+  if (lines.length + 1 < height) lines.push('');
+  const position = `${selected + 1}/${entries.length}`;
+  const keys = compact ? '↑↓ Enter Esc' : '↑↓ move · Enter select · Esc ' + (filter ? 'clear' : 'quit');
+  const hint = width >= 65 ? 'Type to filter · ' : '';
+  lines.push(`  ${paint.accent(position)}  ${paint.dim(hint + keys)}`);
+  return lines.slice(-height).map((line) => truncateDisplay(line, width));
 }
 
 export async function selectSkillPath(startDir = process.cwd()): Promise<string> {
@@ -154,78 +130,79 @@ export async function selectSkillPath(startDir = process.cwd()): Promise<string>
   }
 
   let currentDir = path.resolve(startDir);
-  let lastGoodDir = currentDir;
+  let rawEntries = await listPickerEntries(currentDir);
   let selected = 0;
   let message: string | undefined;
   let chosen: string | undefined;
   let filter = '';
 
   await withRawMode(async (readKey) => {
-    for (;;) {
-      let rawEntries: PickerEntry[];
-      try {
-        rawEntries = await listPickerEntries(currentDir);
-        lastGoodDir = currentDir;
-      } catch (error) {
-        if (currentDir === lastGoodDir) {
-          throw error;
-        }
-        const code = (error as NodeJS.ErrnoException).code;
-        message = `Cannot open that folder${code === 'EACCES' ? ' (permission denied)' : ''}.`;
-        currentDir = lastGoodDir;
-        continue;
-      }
-
+    const draw = () => {
       const entries = filterPickerEntries(rawEntries, filter);
-      selected = Math.max(0, Math.min(selected, Math.max(0, entries.length - 1)));
-      renderPicker(currentDir, entries, selected, message, filter);
-      message = undefined;
-
-      const { input, key } = await readKey();
-      if ((key.ctrl && key.name === 'c') || (filter === '' && input === 'q') || (filter === '' && key.name === 'escape')) {
-        throw new CancelledError('Selection cancelled.');
-      }
-      if (key.name === 'escape') {
-        filter = '';
-        selected = 0;
-        continue;
-      }
-      if (key.name === 'backspace') {
-        filter = filter.slice(0, -1);
-        selected = 0;
-        continue;
-      }
-      if (key.name === 'up' || (filter === '' && input === 'k')) {
-        selected = wrapIndex(selected, -1, Math.max(1, entries.length));
-        continue;
-      }
-      if (key.name === 'down' || (filter === '' && input === 'j')) {
-        selected = wrapIndex(selected, 1, Math.max(1, entries.length));
-        continue;
-      }
-      if (key.name !== 'return') {
-        if (input && input.length === 1 && !key.ctrl && /^[\w.\- /]$/.test(input)) {
-          filter += input;
-          selected = 0;
+      const lines = pickerLines(currentDir, entries, selected, message, filter);
+      process.stdout.write(`\x1b[2J\x1b[H${lines.join('\n')}`);
+      return entries;
+    };
+    process.stdout.on('resize', draw);
+    try {
+      for (;;) {
+        const entries = draw();
+        const { input, key } = await readKey();
+        message = undefined;
+        if ((key.ctrl && key.name === 'c') || (filter === '' && input === 'q') || (filter === '' && key.name === 'escape')) {
+          throw new CancelledError('Selection cancelled.');
         }
-        continue;
-      }
+        if (key.name === 'escape') {
+          filter = '';
+          selected = 0;
+          continue;
+        }
+        if (key.name === 'backspace') {
+          filter = filter.slice(0, -1);
+          selected = 0;
+          continue;
+        }
+        if (key.name === 'up' || (filter === '' && input === 'k')) {
+          selected = wrapIndex(selected, -1, Math.max(1, entries.length));
+          continue;
+        }
+        if (key.name === 'down' || (filter === '' && input === 'j')) {
+          selected = wrapIndex(selected, 1, Math.max(1, entries.length));
+          continue;
+        }
+        if (key.name !== 'return') {
+          if (input && input.length === 1 && !key.ctrl && /^[\w.\- /]$/.test(input)) {
+            filter += input;
+            // The parent stays reachable, but Enter should open the first match.
+            selected = filterPickerEntries(rawEntries, filter).length > 1 ? 1 : 0;
+          }
+          continue;
+        }
 
-      const entry = entries[selected];
-      if (!entry) {
-        continue;
+        const entry = entries[selected];
+        if (!entry) {
+          continue;
+        }
+        if (entry.kind === 'parent' || entry.kind === 'directory') {
+          try {
+            rawEntries = await listPickerEntries(entry.fullPath);
+            currentDir = entry.fullPath;
+            selected = 0;
+            filter = '';
+          } catch (error) {
+            const denied = (error as NodeJS.ErrnoException).code === 'EACCES';
+            message = denied ? 'Permission denied.' : 'Cannot open that folder.';
+          }
+          continue;
+        }
+        if (entry.runnable) {
+          chosen = entry.fullPath;
+          break;
+        }
+        message = 'Pick .md, .mdc or .cursorrules.';
       }
-      if (entry.kind === 'parent' || entry.kind === 'directory') {
-        currentDir = entry.fullPath;
-        selected = 0;
-        filter = '';
-        continue;
-      }
-      if (entry.runnable) {
-        chosen = entry.fullPath;
-        break;
-      }
-      message = 'We only check Markdown (.md, .mdc) and .cursorrules files. Open a folder to find one, or pick a supported file.';
+    } finally {
+      process.stdout.off('resize', draw);
     }
   }, { altScreen: true });
 

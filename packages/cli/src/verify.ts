@@ -1,21 +1,21 @@
+import { existsSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { ValidationError } from './errors.js';
 import { findWorkspaceRoot } from './discovery.js';
 import { isInside, readBoundedFile } from './core/normalize/files.js';
 import { createLlmClient } from './providers/providers.js';
-import { JsonCache } from './cache.js';
+import { measureSuite } from './core/pipeline/measure.js';
 import { loadProviderConfig } from './env.js';
-import { parseTaskSuite } from './eval.js';
-import { gradeOutputs } from './grade.js';
+import { LOW_SAMPLE_TASK_THRESHOLD, parseTaskSuite } from './eval.js';
+import { hashJson } from './hash.js';
 import { normalizeSkill } from './normalize.js';
-import { runTrials } from './run.js';
-import { scorePairedObservations, pairedObservations } from './score.js';
+import { writeBadge, type VerificationBadge } from './ui/verified.js';
 
-export interface VerifyOptions {
-  resultPath: string;
-  sample: number;
-}
+export type VerifyOptions = { resultPath: string } & (
+  | { sample: number; badge?: false }
+  | { badge: true; sample?: never }
+);
 
 export interface VerifyReport {
   passed: boolean;
@@ -25,6 +25,7 @@ export interface VerifyReport {
   verify_effect_pp: number;
   verify_ci_pp: [number, number];
   verify_verdict: 'helps' | 'placebo' | 'harms';
+  badge?: VerificationBadge;
 }
 
 function section(value: unknown): Record<string, unknown> {
@@ -39,10 +40,15 @@ function parsePublishedResult(text: string) {
     throw new ValidationError('Result file must contain valid JSON.', { cause });
   }
   const published = section(value);
-  const source = section(published.skill).source;
+  const { source, commit_hash: skillHash } = section(published.skill);
+  if (skillHash === 'simulated' || published.simulated === true) {
+    throw new ValidationError('Simulated runs cannot be verified. Run a check with --output first.');
+  }
   const taskSuitePath = section(published.reproducibility).task_suite_path;
-  const trials = section(published.config).trials;
-  const { ci_pp: ci, effect_pp: effect } = section(published.result);
+  const config = section(published.config);
+  const trials = config.trials;
+  const result = section(published.result);
+  const { ci_pp: ci, effect_pp: effect } = result;
   const percentagePoints = (item: unknown): item is number => typeof item === 'number' && Number.isFinite(item) && Math.abs(item) <= 100;
   if (typeof source !== 'string' || !source.trim() || typeof taskSuitePath !== 'string' || !taskSuitePath.trim() ||
       typeof trials !== 'number' || !Number.isInteger(trials) || trials < 1 || trials > 10 ||
@@ -50,7 +56,38 @@ function parsePublishedResult(text: string) {
       (effect !== undefined && !percentagePoints(effect))) {
     throw new ValidationError('This result file cannot be verified. Check skill.source, config.trials, result.ci_pp, and reproducibility.task_suite_path.');
   }
-  return { source, taskSuitePath, trials, ci: [ci[0], ci[1]] as [number, number], effect };
+  const tasks = published.tasks === undefined ? undefined : parseTaskSuite(text);
+  return {
+    source, skillHash, taskSuitePath, tasks, trials, config, result, effect,
+    ci: [ci[0], ci[1]] as [number, number], lowSample: result.low_sample || published.low_sample
+  };
+}
+
+// Ordinary verification can sample legacy results. A public badge needs a
+// versioned, complete comparison before we spend anything on a second run.
+function prepareBadge(file: string, saved: ReturnType<typeof parsePublishedResult>) {
+  const { config, tasks, skillHash, result, effect, ci, lowSample } = saved;
+  if (typeof skillHash !== 'string' || !skillHash || !tasks || config.tasks !== tasks.length || config.mode !== 'forced') {
+    throw new ValidationError('A badge needs a complete check with the original skill hash and task definitions.');
+  }
+  if (lowSample || new Set(tasks.map(task => task.prompt.trim())).size < LOW_SAMPLE_TASK_THRESHOLD) {
+    throw new ValidationError(`A badge requires at least ${LOW_SAMPLE_TASK_THRESHOLD} distinct task prompts.`);
+  }
+  if (result.verdict !== 'helps' || ci[0] <= 0 || effect === undefined || effect < ci[0] || effect > ci[1]) {
+    throw new ValidationError('A badge requires a HELPS result with a positive 95% interval containing the measured effect.');
+  }
+  const { with_skill_pass: withSkill, no_skill_pass: withoutSkill } = result;
+  // Rates round to four decimals, then the reported difference rounds to two percentage-point decimals.
+  if (typeof withSkill !== 'number' || typeof withoutSkill !== 'number' || withSkill > 1 || withoutSkill < 0 ||
+      withSkill <= withoutSkill || Math.abs(100 * (withSkill - withoutSkill) - effect) > 0.016) {
+    throw new ValidationError('The original pass rates must agree with the saved improvement.');
+  }
+  const { dir, name } = path.parse(file);
+  const destination = path.join(dir, name + '.verified');
+  if (existsSync(destination)) {
+    throw new ValidationError(`Badge directory already exists at ${destination}. Move it or use a new result filename.`);
+  }
+  return { destination, effect, tasks };
 }
 
 async function resultPathWithin(file: string, roots: string[]): Promise<string> {
@@ -67,26 +104,35 @@ export async function verifyResult(options: VerifyOptions): Promise<VerifyReport
   const file = await realpath(options.resultPath).catch((cause: unknown) => {
     throw new ValidationError('Cannot read the result file.', { cause });
   });
-  const { source, taskSuitePath, trials, ci, effect } = parsePublishedResult(await readBoundedFile(file));
+  const saved = parsePublishedResult(await readBoundedFile(file));
+  const { source, skillHash, taskSuitePath, tasks: published, trials, ci, effect } = saved;
+  const badge = options.badge ? prepareBadge(file, saved) : undefined;
   const roots = [path.dirname(file), await realpath(findWorkspaceRoot())];
   const skill = await normalizeSkill(await resultPathWithin(source, roots));
-  const tasks = parseTaskSuite(await readBoundedFile(await resultPathWithin(taskSuitePath, roots))).slice(0, options.sample);
+  if (skillHash !== undefined && skill.versionHash !== skillHash) {
+    throw new ValidationError('The skill has changed since this result. Restore the original version or run a new check.');
+  }
+  const suite = parseTaskSuite(await readBoundedFile(await resultPathWithin(taskSuitePath, roots)));
+  // --tasks may have selected a prefix of a larger file. Never verify against
+  // extra tasks or silently grade edited prompts against the old interval.
+  if (published && published.some((task, index) => {
+    const original = suite[index];
+    return !original || original.id !== task.id || original.prompt !== task.prompt ||
+      original.criterion !== task.criterion || original.criterionType !== task.criterionType;
+  })) {
+    throw new ValidationError('The task suite has changed since this result. Restore the original suite or run a new check.');
+  }
+  const tasks = badge ? badge.tasks : (published ?? suite).slice(0, options.sample);
   if (tasks.length === 0) throw new ValidationError('The task suite is empty. Add a task before verifying.');
-  // Verification re-runs through the user's active provider, like every other
-  // model call.
   const config = loadProviderConfig();
-  const client = createLlmClient(config);
-  // Verification must be an independent re-measurement, so it bypasses the cache.
-  // Reusing the shared on-disk cache would replay the original run's outputs and
-  // make `verify` trivially pass on the machine that produced the result.
-  const cache = JsonCache.disabled();
-  const outputs = await runTrials(skill, tasks, trials, config, client, cache);
-  const graded = await gradeOutputs(tasks, outputs, config, client, cache);
-  const score = scorePairedObservations(pairedObservations(graded));
+  if (badge && (saved.config.runner_model !== config.runnerModel || saved.config.grader_model !== config.graderModel)) {
+    throw new ValidationError('Set the runner and grader to the models used in the saved check before requesting a badge.');
+  }
+  const score = await measureSuite(skill, tasks, trials, config, createLlmClient(config));
   const [lower, upper] = ci;
-  const passed = score.effectPp >= lower && score.effectPp <= upper;
+  const passed = score.effectPp >= lower && score.effectPp <= upper && (!badge || score.verdict === 'helps');
 
-  return {
+  const report: VerifyReport = {
     passed,
     sample: tasks.length,
     published_effect_pp: effect,
@@ -95,4 +141,13 @@ export async function verifyResult(options: VerifyOptions): Promise<VerifyReport
     verify_ci_pp: score.ciPp,
     verify_verdict: score.verdict
   };
+  if (badge && passed) {
+    report.badge = await writeBadge(badge.destination, {
+      name: skill.name, version: skill.versionHash, suiteHash: hashJson(tasks), tasks: tasks.length, trials,
+      runner: config.runnerModel, grader: tasks.some(task => task.criterionType === 'rubric') ? config.graderModel : undefined,
+      originalEffect: badge.effect, originalCi: ci,
+      verifiedEffect: score.effectPp, verifiedCi: score.ciPp
+    });
+  }
+  return report;
 }

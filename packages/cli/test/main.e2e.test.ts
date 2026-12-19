@@ -163,6 +163,18 @@ describe('main() end-to-end (mocked model)', () => {
     expect(verified.verify_verdict).toBe('helps');
   });
 
+  it('verifies only the published task prefix and rejects changed inputs before remeasurement', async () => {
+    const tasks = [{ prompt: 'HELP', criterion: 'correct' }, { prompt: 'SAME', criterion: 'correct' }];
+    await writeFile('suite.json', JSON.stringify(tasks));
+    await runMain(['node', 'skillcheck', 'check', 'SKILL.md', '--task-suite', 'suite.json', '--tasks', '1', '--json', '--output', 'run.json']);
+    const verify = () => runMain(['node', 'skillcheck', 'verify', 'run.json']);
+    expect(JSON.parse((await verify()).stdout).sample).toBe(1);
+    await writeFile('suite.json', JSON.stringify(tasks.reverse()));
+    await expect(verify()).rejects.toThrow(/task suite has changed/);
+    await writeFile('SKILL.md', '# Different instructions');
+    await expect(verify()).rejects.toThrow(/skill has changed/);
+  });
+
   it('reports when the verification result file was removed', async () => {
     await expect(runMain(['node', 'skillcheck', 'verify', 'missing.json']))
       .rejects.toThrow(/Cannot read the result file/);

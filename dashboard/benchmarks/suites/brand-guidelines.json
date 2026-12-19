@@ -1,0 +1,38 @@
+[
+  {
+    "id": "text",
+    "prompt": "I am building a light slide in the Anthropic brand. Return only the six-digit CSS hex code (including #) for primary dark text.",
+    "criterionType": "deterministic",
+    "criterion": "regex:^\\s*#141413\\s*$"
+  },
+  {
+    "id": "title",
+    "prompt": "Which preferred font family should I use for a 36pt title in an Anthropic brand presentation? Return only the family name.",
+    "criterionType": "deterministic",
+    "criterion": "regex:^\\s*[Pp]oppins\\s*$"
+  },
+  {
+    "id": "highlight",
+    "prompt": "Our Anthropic-themed chart needs the secondary blue accent. Return only its six-digit CSS hex code (including #).",
+    "criterionType": "deterministic",
+    "criterion": "regex:^\\s*#6[aA]9[bB][cC][cC]\\s*$"
+  },
+  {
+    "id": "paper",
+    "prompt": "I need the primary light background for an Anthropic slide. Return only the six-digit CSS hex code (including #).",
+    "criterionType": "deterministic",
+    "criterion": "regex:^\\s*#[fF][aA][fF]9[fF]5\\s*$"
+  },
+  {
+    "id": "fallback",
+    "prompt": "A machine lacks the preferred body typeface for Anthropic branded slides. Return only the specified fallback font family name for body copy.",
+    "criterionType": "deterministic",
+    "criterion": "regex:^\\s*[Gg]eorgia\\s*$"
+  },
+  {
+    "id": "accent",
+    "prompt": "Use the Anthropic brand palette for a call to action. Return only the primary orange accent as a six-digit CSS hex code (including #).",
+    "criterionType": "deterministic",
+    "criterion": "regex:^\\s*#[dD]97757\\s*$"
+  }
+]

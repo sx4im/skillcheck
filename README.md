@@ -13,38 +13,38 @@
   <a href="CODE_OF_CONDUCT.md"><img src="https://img.shields.io/badge/Contributor%20Covenant-2.1-4baaaa.svg" alt="Contributor Covenant"></a>
 </p>
 
-**Controlled A/B testing for AI agent skills, `.cursorrules`, `CLAUDE.md`, and system prompts.**
+**Does your SKILL.md improve the model’s answers?**
 
-Point Skillcheck at an instruction file to see whether it helps your model. The CLI generates domain-specific tasks, runs each task **with** and **without** the instructions, and grades the answers blind. It reports the change in pass rate with a 95% bootstrap confidence interval, the extra prompt tokens, and a `HELPS`, `PLACEBO`, or `HARMS` verdict.
+SkillCheck runs the same tasks with and without your instructions, then measures the difference in pass rate. Use a local model or your provider account. Check individual answers, repeat a saved suite after an edit, or run the comparison in CI.
 
-Evaluate with your own model provider key or a local model. [View the example report](https://skillcheck.page/#leaderboard).
+[Try the five-ticket example](dashboard/guides/test-skill-md/) · [Open the report viewer](https://www.skillcheck.page/#leaderboard) · [Read the methodology](METHODOLOGY.md)
 
-```
-$ skillcheck
+[See measured examples](dashboard/README.md#public-benchmarks) for Anthropic’s brand guidelines, Vercel’s React best practices and Superpowers TDD. Each report includes the prompts, answers, scoring rules and exact skill revision.
 
-✓ Evaluation tasks ready · 12s
-✓ Trials complete (30/30) · 1m 38s
-✓ Grading complete (30/30) · 41s
-✓ Analysis complete · 2m 33s
+The offline demo below uses simulated answers and the same scorer as a live check.
 
+```text
+$ skillcheck demo
+SkillCheck demo · Simulated data
 ╭────────────────────────────────────────────────────────╮
 │ SKILLCHECK RESULT                                      │
 ├────────────────────────────────────────────────────────┤
 │ Skill         API Documentation                        │
-│ Run size      5 tasks × 3 trials                       │
-│                                                        │
+│ Runner        demo-runner                              │
 │ Verdict       HELPS                                    │
-│ The skill HELPED — model passed 80% of tasks with it   │
+│ Run size      5 tasks × 4 trials per arm               │
+│ The skill HELPED — model passed 80% of trials with it  │
 │ vs 55% without.                                        │
-│                                                        │
-│ With skill    80.0% of tasks passed                    │
-│ Without skill 55.0% of tasks passed                    │
-│ Skill effect  +25.0 pp change in pass rate             │
-│ Confidence    +8.0 pp to +42.0 pp (95% range)          │
-│ Token cost    +480 tokens to include the skill         │
 ├────────────────────────────────────────────────────────┤
-│ Satisfaction  ██████████████░░░░  75.0/100  GOOD       │
+│ With skill    80.0% passed                             │
+│ Without skill 55.0% passed                             │
+│ Skill effect  +25.0 pp change in pass rate             │
+│ Confidence    +5.0 pp to +45.0 pp (95% CI)             │
+│ Token cost    +480 tokens per call                     │
+├────────────────────────────────────────────────────────┤
+│ Satisfaction  ██████████████████░░░░░░  75.2/100  GOOD │
 ╰────────────────────────────────────────────────────────╯
+Try your own skill with skillcheck check ./SKILL.md
 ```
 
 ## Table of contents
@@ -53,7 +53,7 @@ $ skillcheck
 - [Quick start](#quick-start)
 - [Supported formats & agents](#supported-formats--agents)
 - [Why skillcheck](#why-skillcheck)
-- [Skillcheck vs. traditional linters](#skillcheck-vs-traditional-linters)
+- [Test a fixed suite](#test-a-fixed-suite)
 - [How it works](#how-it-works)
 - [Architecture](#architecture)
 - [Commands](#commands)
@@ -77,7 +77,7 @@ npm install -g @sx4im/skillcheck@latest
 npx @sx4im/skillcheck@latest
 ```
 
-Requires **Node.js 20+**. Works on Linux, macOS, and Windows.
+Use **Node.js 26 LTS** on Linux, macOS or Windows. The CLI supports Node.js 20 and later.
 
 See the [changelog](CHANGELOG.md) or [GitHub releases](https://github.com/sx4im/skillcheck/releases) for release notes and downloadable tarballs.
 
@@ -88,7 +88,7 @@ Skillcheck checks npm for a newer version about once a day and offers to update
 
 ### Try the demo
 
-The demo shows the progress tracker and result card without calling a model.
+The demo needs no provider key. It simulates five tasks with four trials per condition.
 
 ```bash
 npx @sx4im/skillcheck@latest demo
@@ -108,8 +108,12 @@ If Ollama, LM Studio, or vLLM is running on its default localhost port and has a
 ```bash
 skillcheck ./my-skill-folder            # a folder containing a .md
 skillcheck check ./SKILL.md --json      # machine-readable output
-skillcheck check ./SKILL.md --output result.json
+skillcheck check ./SKILL.md --tasks 5 --trials 3 --output result.json
 ```
+
+Open `result.json` in the [report viewer](https://www.skillcheck.page/#leaderboard) to compare runs. Select a skill for the prompts, criteria and pass rates. Add `--explain` to include example answers. Reports can contain private text, so review them before sharing. The viewer reads files in your browser tab, up to 8 MiB each.
+
+To try the full workflow from this checkout without calling a provider, build the CLI and run `node dist/bin/skillcheck.js demo --output demo.json`. Start the [local dashboard](dashboard/README.md) and choose **Open JSON**.
 
 For scripts and CI, supply [a supported provider key](#configuration) through the environment.
 
@@ -130,53 +134,30 @@ Skillcheck benchmarks any Markdown agent instruction, rule file, or prompt docum
 | **System & Agent Prompts** | `SYSTEM_PROMPT.md`, `prompts/*.md` | `skillcheck check ./prompts/coding-agent.md` |
 | **Skill Directories** | Any folder with a supported file | `skillcheck ./my-skill-directory/` |
 
-## Why skillcheck
+## Why SkillCheck
 
-- **Ship skills with evidence** — before you publish a Claude Code, Codex, or Cursor
-  `SKILL.md`, know whether it helps the model or just adds tokens.
-- **Prompt A/B testing in one command** — compare with-skill vs without-skill arms on
-  the same tasks, with blind grading so the grader never sees which arm wrote the answer.
-- **CI-friendly LLM eval** — use `--json` or `--output` for scripts and pipelines,
-  with your own provider key or a local model.
-- **Effect size, not vibes** — bootstrap confidence intervals and a 0–100 satisfaction
-  score so you can tell a real lift from noise. Details in [`METHODOLOGY.md`](METHODOLOGY.md).
+A skill can make an answer look better and still hurt the task you care about. For example, a customer asks for a refund on an order they never placed. A support team might want suspected fraud sent to security before billing. You can test that exact decision and see what changes when you remove the policy.
 
-## Skillcheck vs. traditional linters
+## Test a fixed suite
 
-Most prompt tools and eval frameworks test whether an output matches a static regex or schema. Skillcheck measures whether adding instructions produces statistically significant improvement over an unprompted model.
+Download [SKILL.md](dashboard/guides/test-skill-md/SKILL.md) and [tasks.json](dashboard/guides/test-skill-md/tasks.json) into the same directory. From there, run the following after setup.
 
-| Dimension | Vibe Check / Manual Testing | Assertion Linters (e.g. Promptfoo) | Skillcheck |
-|---|---|---|---|
-| **Core Question** | *"Does the output look okay?"* | *"Does output pass hardcoded assertions?"* | ***"Does this prompt actually improve model performance?"*** |
-| **Evaluation Design** | Ad-hoc single prompts | Treatment-only (no control arm) | **Controlled A/B Trial** (With-skill vs. Without-skill) |
-| **Primary Metric** | Subjective opinion | Boolean pass/fail rate | **Net Effect Size ($\Delta$ Pass Rate)** with 95% Bootstrap CI |
-| **Task Generation** | Manual prompt typing | Manual YAML test authoring | **Domain-Adaptive Synthesis** (zero instruction leakage) |
-| **Grading Objectivity** | High confirmation bias | Single-arm evaluation | **Blind Grading** (the grader is blind to which arm produced an output, the subject model cannot be) |
-| **Outcome** | Anecdotal | Test matrix table | **Statistical Verdict** (`HELPS` / `PLACEBO` / `HARMS`) |
-| **Token Overhead** | Unmeasured | Static token count | **Marginal token cost measured against performance lift** |
+```bash
+skillcheck check ./SKILL.md --task-suite tasks.json --trials 3 --explain --output result.json
+```
+
+The five support tickets have exact grading rules. That means 30 runner responses, no generated tasks and no model grader. Inspect the failures, edit one rule, then repeat with `--output revised.json`. Open both reports and compare each ticket’s **with-skill** pass rate. Each report has its own baseline.
+
+A suite is a JSON array of objects with a `prompt` and a `criterion`. Use plain-language rubrics or set `criterionType` to `deterministic` and prefix the criterion with `includes:`, `excludes:`, `regex:` or `not_regex:`. The CLI uses the full suite unless you explicitly limit it with `--tasks N`.
 
 ## How it works
 
-Skillcheck treats a skill like a drug trial treats a drug:
+1. **Choose tasks.** Provide a fixed suite or generate tasks from the skill’s domain. The generator gets the domain, which can include text from front matter or headings. Use `--domain` with a neutral topic if those contain the instructions under test.
+2. **Run both conditions.** The same runner answers each prompt with and without the skill for each trial. The standard check measures text responses with instructions forced on or off. Use `route` to test discovery separately. The runner cannot invoke your agent’s tools or read your workspace.
+3. **Grade the answers.** For rubrics, a grader sees the prompt, criterion and answer with the condition label withheld. It can still misjudge answers. Exact rules run locally.
+4. **Compare pass rates.** SkillCheck subtracts the baseline rate and resamples the paired trials 1,000 times to compute a 95% interval. Read the [methodology](METHODOLOGY.md) before using verdicts to block merges.
 
-1. **Normalize** — the skill file is parsed; its *declared domain* is read from
-   front matter (`domain:`/`description:`) or headings. Headings are used as the declared domain, but a heading that is itself an instruction leaks into task generation; use `--domain "<neutral topic>"` for a blind run.
-2. **Generate** — a task generator sees **only the domain, never the skill body**,
-   so the tasks can't leak the skill's instructions. It produces 2× candidate
-   tasks; a seeded shuffle picks the final set.
-3. **Run** — every task runs `K` trials in two arms: *with* the skill injected as
-   a system prompt, and *without* it. Same model, same temperature.
-4. **Grade** — a **blind** grader scores each output against the task's pass/fail
-   criterion. It never knows which arm produced the output (outputs are shuffled),
-   and grades at temperature 0 in JSON mode.
-5. **Score** — pass rates are compared pairwise and a 1000-iteration paired
-   bootstrap produces the effect size, a 95% confidence interval, and the verdict:
-   `HELPS` (CI fully above zero), `HARMS` (fully below), or `PLACEBO` (overlaps zero).
-
-Every run is fresh: tasks and outputs are generated anew each time and `check`
-stores nothing locally (aside from checkpoints retained after an interrupted
-run for `--resume`), so a repeated check is an independent measurement. Full
-methodology in [`METHODOLOGY.md`](METHODOLOGY.md).
+By default, `check` makes fresh requests. With `--output` it saves the report and a generated suite, or references your existing suite. To continue an interrupted check, repeat the command with `--resume`. Changes to the skill, models, trial count, difficulty, selected tasks or generation settings can invalidate saved work. Older generated checkpoints without a matching request fingerprint start fresh.
 
 ## Architecture
 
@@ -208,6 +189,8 @@ flowchart LR
 ```bash
 skillcheck                                  # interactive: pick a file, pick effort, run
 skillcheck check <path> [--tasks N] [--trials K] [--domain "<topic>"] [--output file.json] [--json] [--explain]
+skillcheck demo [--inspect] [--json] [--output file.json]
+skillcheck matrix <path> [--models model-a,model-b] [--task-suite tasks.json] [--json]
 skillcheck setup                            # connect a provider or local model
 skillcheck logout                           # clear the saved model connection
 skillcheck eval <path> [--tasks N] [--trials K] [--domain "<topic>"] [--output file.json]   # raw JSON evaluator
@@ -216,16 +199,17 @@ skillcheck route <path> [--against dir] [--queries N] [--json]
 skillcheck audit <path> [--dynamic] [--format terminal|json|sarif] [--output file]
 skillcheck fix <path> [--dry-run|--write] [--recheck]
 skillcheck doctor [--ping]
-skillcheck verify <result.json> [--sample n]  # independently re-measure a published result
+skillcheck verify <result.json> [--sample N | --badge]
 skillcheck corpus run --corpus corpus.json [--results dir]             # batch-evaluate many skills
 skillcheck rot [--results dir] [--output report.json]                  # detect skills that stopped helping
 skillcheck --version
 ```
 
-Accepted inputs: any Markdown (`.md`, `.mdc`) or `.cursorrules` file (`SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `.cursorrules`, `.cursor/rules/*.mdc`, or any other `.md`), or a folder containing one. Headings are used as the declared domain
-when front matter is absent; if a heading is itself an instruction, pass `--domain "<neutral topic>"`
-for a blind run. `--tasks` is capped at 50 and `--trials` at 10; mistyped options are
-rejected rather than silently ignored.
+Use a Markdown file (`.md`, `.mdc`), a `.cursorrules` file or a folder containing one. Explicit `--tasks` values are capped at 50, `--trials` at 10. Fixed suites may contain up to 500 tasks.
+
+`matrix` uses one skill snapshot, task set and grader across all runners. In a terminal, omit `--models` to choose two available models from the active provider. Scripts and `--json` runs must specify the runner IDs. Supply `--task-suite` to repeat the same comparison later.
+
+`verify` uses fresh calls to your active provider. It checks the saved skill hash and selected tasks when present, then tests whether a new measurement on the first `--sample` tasks falls inside the saved interval. Keep the original inputs and run from the same working directory. Model or sampling differences can change the result.
 
 `compose` compares a skill stack with and without the target skill. `route`
 tests discovery and false triggers against competing descriptions. Static
@@ -244,7 +228,7 @@ symlinks. Linked files inside a skill must stay within its directory.
 | 0 | Success, including PLACEBO unless promoted to a failure |
 | 1 | Operational error or invalid provider configuration |
 | 2 | Invalid arguments or malformed input |
-| 3 | HARMS, a failed routing gate, or PLACEBO with `--fail-on placebo` |
+| 3 | HARMS, a failed routing gate, an unsuccessful badge rerun, or PLACEBO with `--fail-on placebo` |
 | 4 | Critical audit or repair finding, including a simulated capability failure |
 | 130 | Cancelled |
 
@@ -261,7 +245,7 @@ npx skills add sx4im/skillcheck --skill skillcheck
 
 ## CI/CD integration
 
-Automate agent prompt and skill regression testing in GitHub Actions. Ensure no prompt edit or rule change silently degrades model performance:
+Run an evaluation on pull requests that edit a skill. This example fails on HARMS. Add `--fail-on placebo` if you also want inconclusive runs to block the merge.
 
 ```yaml
 name: Agent Skill Quality Gate
@@ -269,9 +253,6 @@ on:
   pull_request:
     paths:
       - 'SKILL.md'
-      - '.cursorrules'
-      - '.github/copilot-instructions.md'
-      - 'prompts/**'
 
 jobs:
   eval:
@@ -280,10 +261,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 26
 
       - name: Run Skillcheck evaluation
-        run: npx @sx4im/skillcheck@0.14.0 check ./SKILL.md --tasks 5 --trials 3 --fail-on placebo --json --output skillcheck-result.json
+        run: npx @sx4im/skillcheck@15.0.1 check ./SKILL.md --tasks 5 --trials 3 --json --output skillcheck-result.json
         env:
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
 ```
@@ -294,7 +275,7 @@ Code Scanning receives critical findings and CI still fails.
 
 ~~~yaml
 - name: Audit SKILL.md
-  run: npx @sx4im/skillcheck@0.14.0 audit ./SKILL.md --format sarif --output skillcheck.sarif
+  run: npx @sx4im/skillcheck@15.0.1 audit ./SKILL.md --format sarif --output skillcheck.sarif
 - name: Upload findings
   if: always() && hashFiles('skillcheck.sarif') != ''
   uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
@@ -304,40 +285,40 @@ Code Scanning receives critical findings and CI still fails.
 
 ## Badges for your repository
 
-Prove to users that your agent skill or `.cursorrules` delivers real, statistically verified lift:
+The **SkillCheck Verified** badge links to a summary of two runs. Here is a preview of the artwork.
 
-```markdown
-[![Tested with Skillcheck](https://img.shields.io/badge/tested%20with-skillcheck-0ea5e9?style=flat-square&logo=github)](https://github.com/sx4im/skillcheck)
-[![Skillcheck: HELPS](https://img.shields.io/badge/skillcheck-HELPS%20%2B25%25-10b981?style=flat-square)](https://github.com/sx4im/skillcheck)
-[![Skillcheck: PLACEBO](https://img.shields.io/badge/skillcheck-PLACEBO%20%C2%B10%25-64748b?style=flat-square)](https://github.com/sx4im/skillcheck)
+![Example SkillCheck Verified badge](dashboard/assets/verified.svg)
+
+Run these commands from the folder containing your README. Choose at least five distinct, representative tasks. For a fixed suite, replace `--tasks 5` with `--task-suite tasks.json` on the first command.
+
+```bash
+skillcheck check ./SKILL.md --tasks 5 --output result.json
+skillcheck verify result.json --badge
 ```
 
-| Badge | Markdown Snippet |
-|---|---|
-| **Tested with Skillcheck** | `[![Tested with Skillcheck](https://img.shields.io/badge/tested%20with-skillcheck-0ea5e9?style=flat-square&logo=github)](https://github.com/sx4im/skillcheck)` |
-| **Verdict: HELPS** | `[![Skillcheck: HELPS](https://img.shields.io/badge/skillcheck-HELPS%20%2B25%25-10b981?style=flat-square)](https://github.com/sx4im/skillcheck)` |
-| **Verdict: PLACEBO** | `[![Skillcheck: PLACEBO](https://img.shields.io/badge/skillcheck-PLACEBO%20%C2%B10%25-64748b?style=flat-square)](https://github.com/sx4im/skillcheck)` |
+The original check must reach **HELPS**. Verification repeats all saved tasks and trials with the same instructions, runner and grader model IDs. This makes fresh provider calls and can incur charges. A second **HELPS** with an effect inside the original 95% interval qualifies. Simulations and `--sample` cannot earn a badge.
+
+Review and commit the two files in `result.verified/`, then paste the returned `badge.markdown` into your README. For this example the link looks like this.
+
+```markdown
+[![SkillCheck Verified](./result.verified/badge.svg)](./result.verified/README.md)
+```
+
+The summary includes the skill name, version and task hashes, model IDs, verification date and both measurements. Keep the raw result and task files private if they contain sensitive material. The badge records a maintainer-run check. It cannot certify safety or performance on other tasks. Refresh it after changes by using a new result filename or moving the previous badge directory.
+
+To show that you ran a check regardless of the outcome, link this neutral badge to a report you have reviewed for publication.
+
+```markdown
+[![Tested with SkillCheck](https://img.shields.io/badge/tested%20with-SkillCheck-0ea5e9?style=flat-square)](./results/check.json)
+```
 
 ## Reading the result
 
-- **Verdict** — `HELPS` / `PLACEBO` / `HARMS`, decided by whether the 95%
-  confidence interval clears zero. `PLACEBO` means *no measurable difference*,
-  not necessarily a bad skill.
-- **Skill effect** — the change in pass rate, in percentage points (pp).
-- **Confidence** — the 95% range for the true effect. A **wide** range means the
-  run was inconclusive; re-run at a higher effort for a clearer signal.
-- **Token cost** — the prompt-token overhead of including the skill.
-- **Satisfaction** — a 0–100 quality score where **50 = no effect**:
-
-  | Score | Band | Score | Band |
-  |-------|------|-------|------|
-  | ≤10 | Very bad | 51–60 | Decent |
-  | 11–30 | Bad | 61–80 | Good |
-  | 31–50 | Normal | 81–100 | Excellent |
-
-Each run is an independent experiment — tasks and model outputs are generated
-fresh every time, so results vary run to run. That variance is what the
-confidence interval quantifies.
+- **Skill effect** is the with-skill pass rate minus the baseline rate. An increase from 55% to 80% is +25 percentage points (pp).
+- **Verdict** is `HELPS` when the whole interval is above zero and `HARMS` when it is below. `PLACEBO` means the interval includes zero. A benefit, a loss or no change may all be consistent with the data.
+- **Confidence** describes uncertainty from resampling paired trials. Trials on the same task can be correlated. Small suites can produce overconfident verdicts. Start with diverse, held-out tasks and review grader mistakes.
+- **Token cost** estimates the extra prompt tokens per call from provider usage data. Zero can also mean the provider omitted usage.
+- **Satisfaction** is a display score. It adds the bootstrap mean effect in percentage points to 50 and clamps the result to 0–100. Use the effect and interval for decisions. The score gives neither a probability of success nor an independent quality measurement.
 
 Add `--explain` to see *why* a verdict landed where it did: a per-task breakdown
 of the with/without pass rates, the change, and a contrasting example model output
@@ -352,36 +333,24 @@ skillcheck check ./SKILL.md --explain --json    # breakdown under result.explain
 
 ## Effort levels
 
-The interactive run asks how thorough to be — more tasks/trials means a tighter
-confidence interval but a longer run:
+The effort menu trades cost and time against the number of distinct tasks and repeated trials. For generated rubric tasks, allow for one generation request, two runner calls per trial and one grade per answer. Retries can add calls.
 
-| Level    | Tasks × trials | Typical time |
-|----------|----------------|--------------|
-| Quick    | 2 × 1          | ~2–3 min     |
-| Standard | 3 × 3          | ~4–5 min     |
-| Thorough | 5 × 3          | ~6–7 min     |
+| Level | Tasks × trials per condition | Answers | Expected calls before retries |
+|---|---|---|---|
+| Quick | 2 × 1 | 4 | 9 |
+| Standard | 3 × 3 | 18 | 37 |
+| Thorough | 5 × 3 | 30 | 61 |
 
-For scripted runs, set it explicitly: `skillcheck check ./SKILL.md --tasks 5 --trials 3`.
+Treat Quick and Standard as exploratory. A larger set of representative tasks is usually more informative than more repeats of the same few tasks.
+
+For a broader first check, try `skillcheck check ./SKILL.md --tasks 10 --trials 1`. This takes about 41 calls with generated rubric tasks, compared with 37 for Standard. In the [zero-effect simulation](METHODOLOGY.md#calibration) with moderate variation between tasks, this change reduced false verdicts from 12.76% to 6.84%. These figures describe the simulation. Your workload may behave differently.
 
 ## Terminal experience
 
-The CLI is built to feel like a first-class developer tool:
-
-- **Live step tracker** — each phase persists as a receipt line
-  (`✓ Trials complete (30/30) · 1m 38s`) while the active phase shows a spinner,
-  a progress bar, and elapsed time. Progress renders on **stderr**, so piping
-  stdout still gives you a clean result; piped stderr gets plain log lines
-  instead of spinner frames.
-- **Animated result card** — the satisfaction bar sweeps to its score on
-  interactive terminals; non-TTY output is the same card, static.
-- **Adaptive colour** — truecolor gradients where supported, 256/16-colour
-  fallbacks elsewhere. [`NO_COLOR`](https://no-color.org) (any non-empty value)
-  disables colour entirely; `FORCE_COLOR=1|2|3` forces it on for piped output.
-- **Quiet cancellation** — backing out of a menu with `q`/`Ctrl+C` exits with
-  code `130` and a one-line note, not an error dump. Run failures print a
-  concise `✗` block on stderr.
-- **Masked secrets** — API-key entry never echoes; keys are stored at
-  `~/.config/skillcheck/config.json` with `0600` permissions.
+- Run `skillcheck demo --inspect` or add `--inspect` to a check. Use ↑/↓ or `j`/`k` to change tasks and ←/→ to page long prompts. Press `c` to copy PR Markdown in an OSC 52 terminal, or `q` to return.
+- The picker, menus, inspector and result card adapt to terminal size. Progress goes to stderr. Use `--json` or `--markdown` for scripts.
+- `NO_COLOR=1` disables color. Cancelling a menu with Ctrl+C exits with code 130.
+- Setup masks keys and saves credentials to `~/.config/skillcheck/config.json` with `0600` permissions.
 
 ## Configuration
 
@@ -434,7 +403,7 @@ npm run typecheck      # strict TS, src + tests
 ```
 
 The CLI lives in [`packages/cli`](packages/cli) (`bin/skillcheck.ts` → `src/cli.ts`).
-The static documentation and example report at [skillcheck.page](https://skillcheck.page) live in [`dashboard/`](dashboard/). The Next.js leaderboard lives in [`packages/site`](packages/site/).
+The static report viewer and guide live in [`dashboard/`](dashboard/). The separate [Next.js leaderboard](packages/site/) exports saved results with `npm run site:build`. Review the selected results before publishing that export. Its detail pages include prompts, criteria, models and file paths.
 
 The suite runs fully offline: the model adapter is mocked, so an end-to-end test
 drives the whole `normalize → generate → run → grade → score` pipeline (plus the
@@ -443,10 +412,9 @@ interactive terminal shell is verified behaviourally rather than counted toward 
 coverage percentage.
 
 Every push and pull request runs [`ci.yml`](.github/workflows/ci.yml) (lint,
-typecheck, coverage, a clean build on Node 20 and 22, full test suite execution
+typecheck, coverage, a clean build on Node 20, 22, 24 and 26, full test suite execution
 on Windows, a published-tarball validation, and offline website tests). It
-makes no model calls, so it runs on forks too. Tagging a release
-(`npm version patch && git push --follow-tags`) triggers
+makes no model calls, so it runs on forks too. Pushing a version tag that matches the package version on main triggers
 [`release.yml`](.github/workflows/release.yml), which publishes to npm with
 cryptographic provenance and verifies that attestations are recorded on the registry.
 Separately, a scheduled [rot workflow](.github/workflows/rot.yml) re-runs the live

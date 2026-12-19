@@ -1,70 +1,79 @@
 'use client';
 
 import { useState } from 'react';
-import type { LeaderboardResult } from '../lib/results';
+import Link from 'next/link';
+import type { LeaderboardRow } from '../lib/results';
+import { effect } from '../lib/format';
 
-type SortKey = 'name' | 'effect' | 'verdict' | 'value' | 'date' | 'rot' | 'model';
+const columns = {
+  name: 'Skill', effect: 'Effect (95% CI)', verdict: 'Verdict',
+  model: 'Runner', tokens: 'Tokens', value: 'Value / 1k', rot: 'Rot', date: 'Run date'
+};
 
-function compare(a: LeaderboardResult, b: LeaderboardResult, sort: SortKey): number {
-  if (sort === 'name') return a.skill.name.localeCompare(b.skill.name);
-  if (sort === 'verdict') return a.result.verdict.localeCompare(b.result.verdict);
-  if (sort === 'value') return b.result.value_per_1k_tokens - a.result.value_per_1k_tokens;
-  if (sort === 'date') return b.run_date.localeCompare(a.run_date);
-  if (sort === 'model') return a.config.runner_model.localeCompare(b.config.runner_model);
-  if (sort === 'rot') return (a.rot?.status ?? 'untracked').localeCompare(b.rot?.status ?? 'untracked');
-  return b.result.effect_pp - a.result.effect_pp;
-}
+type SortKey = keyof typeof columns;
 
-export function LeaderboardTable({ results }: { results: LeaderboardResult[] }) {
+export function LeaderboardTable({ results }: { results: LeaderboardRow[] }) {
   const [query, setQuery] = useState('');
   const [verdict, setVerdict] = useState('all');
   const [sort, setSort] = useState<SortKey>('effect');
-  const filtered = results
-    .filter((result) => verdict === 'all' || result.result.verdict === verdict)
-    .filter((result) =>
-      `${result.skill.name} ${result.skill.domain} ${result.skill.source} ${result.rot?.status ?? ''}`.toLowerCase().includes(query.toLowerCase())
-    )
-    .sort((a, b) => compare(a, b, sort));
+  const [descending, setDescending] = useState(true);
+  const needle = query.trim().toLowerCase();
+  const filtered = results.filter((run) =>
+    (verdict === 'all' || run.verdict === verdict) &&
+    [run.name, run.domain, run.source, run.model, run.rot]
+      .some(text => text?.toLowerCase().includes(needle))
+  ).sort((left, right) => {
+    const a = left[sort];
+    const b = right[sort];
+    const order = typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b));
+    return descending ? -order : order;
+  });
+
+  function toggleSort(key: SortKey) {
+    setDescending(sort === key ? !descending : ['effect', 'value', 'date'].includes(key));
+    setSort(key);
+  }
 
   return (
     <section className="panel">
       <div className="toolbar">
-        <input aria-label="Filter skills" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filter skills, domains, sources" />
-        <select aria-label="Filter by verdict" value={verdict} onChange={(event) => setVerdict(event.target.value)}>
+        <input type="search" aria-label="Filter skills" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search skills, domains or models" />
+        <select aria-label="Filter by verdict" value={verdict} onChange={event => setVerdict(event.target.value)}>
           <option value="all">All verdicts</option>
-          <option value="helps">helps</option>
-          <option value="placebo">placebo</option>
-          <option value="harms">harms</option>
+          <option value="helps">Helps</option>
+          <option value="placebo">Placebo</option>
+          <option value="harms">Harms</option>
         </select>
       </div>
-      <table>
-        <thead>
-          <tr>
-            <th><button onClick={() => setSort('name')}>Skill</button></th>
-            <th>Domain</th>
-            <th><button onClick={() => setSort('effect')}>Effect</button></th>
-            <th><button onClick={() => setSort('verdict')}>Verdict</button></th>
-            <th>Token overhead</th>
-            <th><button onClick={() => setSort('value')}>Value / 1k</button></th>
-            <th><button onClick={() => setSort('model')}>Model</button></th>
-            <th><button onClick={() => setSort('rot')}>Rot</button></th>
-          </tr>
-        </thead>
-        <tbody>
-          {filtered.map((result) => (
-            <tr key={result.id}>
-              <td><a href={`/skill/${result.id}/`}>{result.skill.name}</a></td>
-              <td>{result.skill.domain}</td>
-              <td>{result.result.effect_pp} pp [{result.result.ci_pp.join(', ')}]</td>
-              <td><span className={`badge ${result.result.verdict}`}>{result.result.verdict}</span></td>
-              <td>{result.result.token_overhead}</td>
-              <td>{result.result.value_per_1k_tokens}</td>
-              <td>{result.config.runner_model}</td>
-              <td><span className={`rot-status status-${result.rot?.status ?? 'untracked'}`}>{result.rot?.status ?? 'untracked'}</span></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {filtered.length ? (
+        <div className="table-scroll" tabIndex={0} role="region" aria-label="Evaluation results">
+          <table>
+            <thead><tr>
+              {(Object.keys(columns) as SortKey[]).map(key => (
+                <th key={key} aria-sort={sort === key ? (descending ? 'descending' : 'ascending') : undefined}>
+                  <button onClick={() => toggleSort(key)}>
+                    {columns[key]}
+                  </button>
+                </th>
+              ))}
+            </tr></thead>
+            <tbody>
+              {filtered.map(run => (
+                <tr key={run.id}>
+                  <td><Link href={`/skill/${run.id}/`}>{run.name}</Link><small>{run.domain}</small></td>
+                  <td>{effect(run.effect)}<small>{run.interval.join(' to ')} pp</small></td>
+                  <td className={run.verdict}>{run.verdict}{run.smallSample && <small>Small sample</small>}</td>
+                  <td>{run.model}</td>
+                  <td>+{run.tokens}</td>
+                  <td>{run.value}</td>
+                  <td>{run.rot}</td>
+                  <td>{run.date}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : <p role="status">No matching runs. Try another skill or verdict.</p>}
     </section>
   );
 }

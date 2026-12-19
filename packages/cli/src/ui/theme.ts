@@ -1,6 +1,7 @@
 import process from 'node:process';
+import stringWidth from 'string-width';
 
-// Skillcheck's terminal design system. Zero dependencies: colour capability
+// Skillcheck's terminal design system. Colour capability
 // detection, semantic paints, the brand gradient, ANSI-aware width math and
 // box-drawing primitives. Everything UI-facing should style itself through
 // this module so the whole CLI shares one visual language.
@@ -158,7 +159,8 @@ export const epaint = makePalette(process.stderr);
 // eslint-disable-next-line no-control-regex
 const ANSI_PATTERN = /\x1b\[[0-9;?]*[A-Za-z]/g;
 // eslint-disable-next-line no-control-regex
-const ANSI_START = /^\x1b\[[0-9;?]*[A-Za-z]/;
+const ANSI_PARTS = /(\x1b\[[0-9;?]*[A-Za-z])/;
+const graphemes = new Intl.Segmenter();
 
 export function stripAnsi(text: string): string {
   return text.replace(ANSI_PATTERN, '');
@@ -166,7 +168,7 @@ export function stripAnsi(text: string): string {
 
 /** Printed width of a string once escape codes are removed. */
 export function visibleWidth(text: string): number {
-  return Array.from(stripAnsi(text)).length;
+  return stringWidth(text);
 }
 
 /** Right-pad to a display width, counting only visible characters. */
@@ -177,47 +179,53 @@ export function padDisplay(text: string, width: number): string {
 // Truncate to a display width, preserving escape codes and closing with a
 // reset so a cut never bleeds colour into the next line.
 export function truncateDisplay(text: string, width: number): string {
-  if (visibleWidth(text) <= width) {
-    return text;
-  }
+  if (width <= 0) return '';
+  if (visibleWidth(text) <= width) return text;
   let out = '';
-  let used = 0;
-  let rest = text;
-  while (rest.length > 0 && used < width - 1) {
-    const match = ANSI_START.exec(rest);
-    if (match) {
-      out += match[0];
-      rest = rest.slice(match[0].length);
+  let remaining = width - 1;
+  // Odd parts are complete ANSI sequences. A grapheme may span several
+  // code points, or occupy two cells even though it's a single character.
+  outer: for (const [i, part] of text.split(ANSI_PARTS).entries()) {
+    if (i % 2 === 1) {
+      out += part;
       continue;
     }
-    const char = Array.from(rest)[0]!;
-    out += char;
-    used += 1;
-    rest = rest.slice(char.length);
-  }
-  return `${out}…\x1b[0m`;
-}
-
-/** Greedy word wrap for plain (unpainted) text. */
-export function wrapText(text: string, width: number): string[] {
-  const words = text.split(/\s+/).filter(Boolean);
-  if (words.length === 0) {
-    return [''];
-  }
-  const lines: string[] = [];
-  let line = '';
-  for (const word of words) {
-    if (line === '') {
-      line = word;
-    } else if (visibleWidth(line) + 1 + visibleWidth(word) <= width) {
-      line += ` ${word}`;
-    } else {
-      lines.push(line);
-      line = word;
+    for (const { segment } of graphemes.segment(part)) {
+      remaining -= visibleWidth(segment);
+      if (remaining < 0) break outer;
+      out += segment;
     }
   }
-  lines.push(line);
-  return lines;
+  return out + '…' + (out.includes('\x1b') ? '\x1b[0m' : '');
+}
+
+/** Greedy word wrap for plain text, including long paths and code tokens. */
+export function wrapText(text: string, width: number): string[] {
+  const lines: string[] = [];
+  let line = '';
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const size = visibleWidth(word);
+    if (line && visibleWidth(line) + 1 + size > width) {
+      lines.push(line);
+      line = '';
+    }
+    if (size <= width) {
+      line += line ? ' ' + word : word;
+      continue;
+    }
+    let used = 0;
+    for (const { segment } of graphemes.segment(word)) {
+      const cells = visibleWidth(segment);
+      if (line && used + cells > width) {
+        lines.push(line);
+        line = '';
+        used = 0;
+      }
+      line += cells > width ? '…' : segment;
+      used += cells;
+    }
+  }
+  return [...lines, line];
 }
 
 export const BOX = {
@@ -246,8 +254,26 @@ export const SYM = {
 
 export const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'] as const;
 
-/** Width the UI should lay out against: terminal width, clamped to sane bounds. */
-export function layoutWidth(stream: { columns?: number } = process.stdout, max = 58, min = 42): number {
-  const columns = typeof stream.columns === 'number' && stream.columns > 0 ? stream.columns : max + 2;
-  return Math.max(min, Math.min(max, columns - 2));
+// Leave a cell free so updating the last row never triggers terminal autowrap.
+export function layoutWidth(stream: { columns?: number } = process.stdout, max = 58): number {
+  return stream.columns ? Math.max(1, Math.min(max, stream.columns - 1)) : max;
+}
+
+export function boxRow(width: number, text: string): string {
+  const inner = width - 4;
+  const side = paint.accent(BOX.v);
+  return `${side} ${padDisplay(truncateDisplay(text, inner), inner)} ${side}`;
+}
+
+export function boxEdge(width: number, kind: 'top' | 'mid' | 'bottom'): string {
+  const [left, right] = kind === 'top' ? [BOX.tl, BOX.tr] : kind === 'mid' ? [BOX.ml, BOX.mr] : [BOX.bl, BOX.br];
+  return paint.accent(`${left}${BOX.h.repeat(width - 2)}${right}`);
+}
+
+export function formatPercent(value: number): string {
+  return `${(value * 100).toFixed(1)}%`;
+}
+
+export function signedPp(value: number): string {
+  return `${value >= 0 ? '+' : ''}${value.toFixed(1)} pp`;
 }

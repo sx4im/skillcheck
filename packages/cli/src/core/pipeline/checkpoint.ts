@@ -7,6 +7,7 @@ import type { GeneratedTask, TaskDifficulty, TrialOutput } from '../types.js';
 export interface CheckpointData {
   skillHash: string;
   taskSuiteHash: string;
+  generationHash?: string;
   trials: number;
   difficulty: TaskDifficulty;
   runnerModel: string;

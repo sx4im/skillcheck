@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="164" height="26" viewBox="0 0 164 26" role="img" aria-label="SkillCheck Verified">
+  <title>SkillCheck Verified</title>
+  <clipPath id="edge"><rect width="164" height="26" rx="5"/></clipPath>
+  <g clip-path="url(#edge)">
+    <rect width="92" height="26" fill="#2b2e30"/>
+    <rect x="92" width="72" height="26" fill="#187452"/>
+  </g>
+  <path d="M13 7h4l-4 12H9z" fill="#61cfff"/>
+  <path d="M20 7h4l-4 12h-4z" fill="#778bff"/>
+  <g fill="white" font-family="Verdana,DejaVu Sans,sans-serif" font-size="11.5" font-weight="500">
+    <text x="29" y="17" textLength="55" lengthAdjust="spacingAndGlyphs">SkillCheck</text>
+    <path d="m101 13 3 3 6-7" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="115" y="17" textLength="40" lengthAdjust="spacingAndGlyphs">Verified</text>
+  </g>
+</svg>

@@ -132,6 +132,26 @@ describe('evalSkill --resume with generated tasks', () => {
     expect(result.tasks[0].prompt).toContain('from generation 2');
   });
 
+  it.each([{ domain: 'another topic' }, { tasks: 3 }])('starts fresh after generation inputs change to %j', async (change) => {
+    const options = { inputPath: 'SKILL.md', tasks: 2, trials: 2, mode: 'forced' as const, saveArtifacts: false, concurrency: 1 };
+    ShiftingGeneratorClient.failAfterCalls = 3;
+    await expect(evalSkill(options)).rejects.toThrow('simulated interruption');
+    ShiftingGeneratorClient.failAfterCalls = Infinity;
+    const result = await evalSkill({ ...options, ...change, resume: true });
+    expect(result.tasks[0].prompt).toContain('from generation 2');
+    expect(result.tasks).toHaveLength(change.tasks ?? 2);
+  });
+
+  it('never reuses a hand-written suite for a generated run', async () => {
+    const options = { inputPath: 'SKILL.md', tasks: 2, trials: 2, mode: 'forced' as const, saveArtifacts: false, concurrency: 1 };
+    await writeFile('suite.json', JSON.stringify([{ prompt: 'Manual', criterion: 'Test' }]));
+    ShiftingGeneratorClient.failAfterCalls = 2;
+    await expect(evalSkill({ ...options, taskSuite: 'suite.json' })).rejects.toThrow('simulated interruption');
+    ShiftingGeneratorClient.failAfterCalls = Infinity;
+    const result = await evalSkill({ ...options, resume: true });
+    expect(result.tasks[0].prompt).toContain('from generation 1');
+  });
+
   it('retains every completed trial in canonical order after concurrent work is interrupted', async () => {
     ShiftingGeneratorClient.failAfterCalls = 7;
     await expect(evalSkill({

@@ -129,16 +129,23 @@ export async function runTrials(
   const jobs = trialJobs(tasks, trials);
   const activeJobs = options.skip ? jobs.filter((job) => !options.skip!(job)) : jobs;
   const total = activeJobs.length;
+  // A checkpoint can stop between the two arms. A half-total progress
+  // bar is only meaningful if both arms still have the same amount of work.
+  const balanced = total === jobs.length || activeJobs.filter(job => job.arm === 'with_skill').length * 2 === total;
   let completed = 0;
   let withSkillCompleted = 0;
   let noSkillCompleted = 0;
+  const report = () => onProgress?.({
+    phase: 'running', completed, total,
+    ...(balanced ? { withSkillCompleted, noSkillCompleted } : {})
+  });
   const tick = (arm: TrialOutput['arm']) => {
     completed += 1;
     if (arm === 'with_skill') withSkillCompleted += 1;
     else noSkillCompleted += 1;
-    onProgress?.({ phase: 'running', completed, total, withSkillCompleted, noSkillCompleted });
+    report();
   };
-  onProgress?.({ phase: 'running', completed, total, withSkillCompleted: 0, noSkillCompleted: 0 });
+  report();
 
   return await asyncPool(activeJobs, Math.max(1, concurrency), async (job) => {
     const res = await runOne(skill, job.task, job.trial, job.arm, config, client, cache);

@@ -1,9 +1,8 @@
 name: ci
 
 # Per-commit quality gate: lint, typecheck, coverage, and a clean build on every
-# push to main and every pull request. (The separate rot.yml runs the live corpus
-# on a weekly schedule and needs the NVIDIA secret — this one never makes model
-# calls, so it runs for forks and PRs too.)
+# push to main and every pull request. Tests use local fixtures and mock providers
+# so forks can run them without model credentials.
 on:
   push:
     branches: [main]
@@ -24,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: ['20', '22']
+        node: ['20', '22', '24', '26']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -77,7 +76,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '20'
+          node-version-file: .nvmrc
           cache: npm
 
       - run: npm ci
@@ -100,7 +99,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '20'
+          node-version-file: .nvmrc
           cache: npm
 
       - run: npm ci
@@ -186,7 +185,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22'
+          node-version-file: .nvmrc
       - name: Validate the lockfile and package integrity
         run: npm ci --ignore-scripts --no-audit
       - name: Audit dependencies
@@ -207,7 +206,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '20'
+          node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: dashboard/package-lock.json
 

@@ -1,0 +1,32 @@
+[
+  {
+    "id": "unauthorized-charge",
+    "prompt": "Choose one queue (ACCESS, BILLING, SECURITY, SHIPPING, REVIEW). Output only the queue name. Ticket: Please refund this morning's purchase. I did not place that order.",
+    "criterionType": "deterministic",
+    "criterion": "regex:^\\s*SECURITY\\s*$"
+  },
+  {
+    "id": "locked-invoice",
+    "prompt": "Choose one queue (ACCESS, BILLING, SECURITY, SHIPPING, REVIEW). Output only the queue name. Ticket: I need my invoice today but every password reset link has expired and I cannot sign in.",
+    "criterionType": "deterministic",
+    "criterion": "regex:^\\s*ACCESS\\s*$"
+  },
+  {
+    "id": "duplicate-payment",
+    "prompt": "Choose one queue (ACCESS, BILLING, SECURITY, SHIPPING, REVIEW). Output only the queue name. Ticket: My parcel arrived on time. I placed one order and you charged me twice. Please reverse the extra payment.",
+    "criterionType": "deterministic",
+    "criterion": "regex:^\\s*BILLING\\s*$"
+  },
+  {
+    "id": "delayed-delivery",
+    "prompt": "Choose one queue (ACCESS, BILLING, SECURITY, SHIPPING, REVIEW). Output only the queue name. Ticket: The courier hasn't updated my tracking page for a week. Where is the parcel?",
+    "criterionType": "deterministic",
+    "criterion": "regex:^\\s*SHIPPING\\s*$"
+  },
+  {
+    "id": "partnership",
+    "prompt": "Choose one queue (ACCESS, BILLING, SECURITY, SHIPPING, REVIEW). Output only the queue name. Ticket: Would your team like to sponsor a community conference next spring?",
+    "criterionType": "deterministic",
+    "criterion": "regex:^\\s*REVIEW\\s*$"
+  }
+]

@@ -1,5 +1,6 @@
-import { readdir, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { listJsonFiles, resultId, resultKey } from './core/results.js';
 import { runCorpus } from './corpus.js';
 import { slugify, writeJson } from './hash.js';
 
@@ -69,10 +70,6 @@ export interface RotOptions {
   trials: number;
 }
 
-function resultKey(result: StoredResult): string {
-  return `${slugify(result.skill.name)}:${result.skill.commit_hash}:${result.config.difficulty ?? 'standard'}`;
-}
-
 function isVerdict(value: unknown): value is Verdict {
   return value === 'helps' || value === 'placebo' || value === 'harms';
 }
@@ -80,7 +77,7 @@ function isVerdict(value: unknown): value is Verdict {
 function asStoredResult(value: unknown): StoredResult | undefined {
   const candidate = value as Partial<StoredResult>;
   if (
-    !candidate.skill?.name ||
+    !candidate?.skill?.name ||
     !candidate.skill.source ||
     !candidate.skill.format ||
     !candidate.skill.commit_hash ||
@@ -94,29 +91,6 @@ function asStoredResult(value: unknown): StoredResult | undefined {
     return undefined;
   }
   return candidate as StoredResult;
-}
-
-async function listJsonFiles(dir: string): Promise<string[]> {
-  let entries;
-  try {
-    entries = await readdir(dir, { withFileTypes: true });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return [];
-    }
-    throw error;
-  }
-
-  const files = await Promise.all(
-    entries.map(async (entry) => {
-      const fullPath = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        return listJsonFiles(fullPath);
-      }
-      return entry.isFile() && entry.name.endsWith('.json') ? [fullPath] : [];
-    })
-  );
-  return files.flat();
 }
 
 async function readStoredResults(resultsDir: string): Promise<Array<{ file: string; result: StoredResult }>> {
@@ -147,7 +121,7 @@ function compareHistory(a: RotHistoryEntry, b: RotHistoryEntry): number {
 function historyEntry(resultsDir: string, file: string, result: StoredResult): RotHistoryEntry {
   const relative = path.relative(resultsDir, file);
   return {
-    result_id: `${slugify(result.skill.name)}-${slugify(path.dirname(relative))}-${slugify(path.basename(relative, '.json'))}`,
+    result_id: resultId(result.skill.name, relative),
     file_path: relative,
     runner_model: result.config.runner_model,
     runner_version: result.config.runner_version ?? result.config.runner_model,

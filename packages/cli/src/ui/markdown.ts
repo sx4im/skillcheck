@@ -1,19 +1,12 @@
 import { LOW_SAMPLE_TASK_THRESHOLD, type EvalResult } from '../eval.js';
 import { escapeMarkdown } from './markdown-text.js';
+import { formatPercent, signedPp } from './theme.js';
 
 const VERDICT_BADGE = {
   helps: ':white_check_mark: HELPS',
   placebo: ':heavy_minus_sign: PLACEBO',
   harms: ':x: HARMS'
 } as const;
-
-function pct(n: number): string {
-  return `${(n * 100).toFixed(1)}%`;
-}
-
-function pp(n: number): string {
-  return `${n >= 0 ? '+' : ''}${n.toFixed(1)} pp`;
-}
 
 function excerpt(prompt: string, max = 80): string {
   const single = prompt.replace(/\s+/g, ' ').trim();
@@ -43,16 +36,16 @@ export function formatMarkdownReport(result: EvalResult): string {
   }
 
   lines.push(
-    `**Satisfaction:** ${outcome.satisfaction.toFixed(1)}/100 · **Effect size:** ${pp(outcome.effect_pp)}`,
+    `**Satisfaction:** ${outcome.satisfaction.toFixed(1)}/100 · **Effect size:** ${signedPp(outcome.effect_pp)}`,
     '',
     '## Statistical Summary',
     '',
     '| Metric | Value |',
     '|---|---|',
-    `| Observed effect | ${pp(outcome.effect_pp)} |`,
+    `| Observed effect | ${signedPp(outcome.effect_pp)} |`,
     `| 95% CI | [${ciLow.toFixed(1)}, ${ciHigh.toFixed(1)}] |`,
-    `| With-skill pass rate | ${pct(outcome.with_skill_pass)} |`,
-    `| Without-skill pass rate | ${pct(outcome.no_skill_pass)} |`,
+    `| With-skill pass rate | ${formatPercent(outcome.with_skill_pass)} |`,
+    `| Without-skill pass rate | ${formatPercent(outcome.no_skill_pass)} |`,
     `| Token overhead | +${outcome.token_overhead} tokens |`,
     ''
   );
@@ -67,7 +60,7 @@ export function formatMarkdownReport(result: EvalResult): string {
     for (const task of result.tasks) {
       const delta = (task.with_skill_pass_rate - task.no_skill_pass_rate) * 100;
       lines.push(
-        `| ${escapeMarkdown(task.id)} | ${escapeMarkdown(excerpt(task.prompt))} | ${pct(task.with_skill_pass_rate)} | ${pct(task.no_skill_pass_rate)} | ${pp(delta)} |`
+        `| ${escapeMarkdown(task.id)} | ${escapeMarkdown(excerpt(task.prompt))} | ${formatPercent(task.with_skill_pass_rate)} | ${formatPercent(task.no_skill_pass_rate)} | ${signedPp(delta)} |`
       );
     }
     lines.push('');

@@ -1,3 +1,4 @@
+import './mock-provider-fetch.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Mock the wire response and timer so retries complete without network or waiting.

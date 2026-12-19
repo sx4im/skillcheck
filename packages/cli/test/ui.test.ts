@@ -33,6 +33,26 @@ describe('result card rendering', () => {
     expect(stripAnsi(lines.at(-1)!).startsWith('╰')).toBe(true);
   });
 
+  it.each([27, 32, 40, 45, 55, 80])('fits %i columns with Unicode and wide intervals', (columns) => {
+    const previous = process.stdout.columns;
+    process.stdout.columns = columns;
+    try {
+      const result = evalResultFixture({
+        skill: { name: '測試 👩‍💻'.repeat(12) },
+        result: { ci_pp: [-100, 100], satisfaction: 100, verdict: 'placebo' }
+      });
+      const card = stripAnsi(formatResultCard(result));
+      const widths = card.split('\n').map(visibleWidth);
+      expect(new Set(widths).size).toBe(1);
+      expect(widths[0]).toBeLessThan(columns);
+      expect(card).toContain('100.0/100');
+      expect(card).toContain('-100.0');
+      expect(card).toContain('100.0 pp');
+    } finally {
+      process.stdout.columns = previous;
+    }
+  });
+
   it('word-wraps the verdict explanation inside the card', () => {
     const card = stripAnsi(formatResultCard(SAMPLE_RESULT));
     expect(card).toContain('The skill HELPED');

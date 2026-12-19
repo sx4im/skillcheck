@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>How to test SKILL.md with a fixed task suite | SkillCheck</title>
+    <meta name="description" content="Run a paired A/B test on a real SKILL.md file. Download five support tickets, score answers with exact rules and inspect where a model changes its decisions." />
+    <link rel="canonical" href="https://www.skillcheck.page/guides/test-skill-md/" />
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/assets/styles.css" />
+  </head>
+  <body>
+    <nav aria-label="Main">
+      <div class="wrap nav-inner">
+        <a class="brand" href="/" aria-label="SkillCheck home"><img src="/assets/favicon.svg" width="26" height="26" alt="" />SkillCheck</a>
+        <a class="button primary" href="/#leaderboard">Report viewer</a>
+      </div>
+    </nav>
+    <main class="guide wrap">
+      <h1>How to test SKILL.md with a fixed task suite</h1>
+      <p>A customer asks for a refund on an order they never placed. Should the ticket go to billing or security? A good test checks whether the model follows your team’s policy in cases where either answer sounds reasonable.</p>
+      <h2>1. Define the decision</h2>
+      <p>In this example, suspected unauthorized purchases always go to security. Sign-in problems take priority over billing. Every response must contain one uppercase queue name.</p>
+      <p>Save both files in a new folder. The skill contains the policy. The suite contains five tickets and their grading rules.</p>
+      <div class="actions">
+        <a class="button open" href="SKILL.md" download>Download SKILL.md</a>
+        <a class="button primary" href="tasks.json" download>Download tasks.json</a>
+      </div>
+      <h2>2. Check the expected answers</h2>
+      <p>Both runs see the same ticket and the same list of valid queues. Only the run with the skill sees the routing policy. The runner never sees the grading rule.</p>
+      <dl class="cases">
+        <div><dt>Unknown purchase and refund request</dt><dd>SECURITY</dd></div>
+        <div><dt>Expired reset links while looking for an invoice</dt><dd>ACCESS</dd></div>
+        <div><dt>Double payment on a delivered order</dt><dd>BILLING</dd></div>
+        <div><dt>Parcel tracking stopped updating</dt><dd>SHIPPING</dd></div>
+        <div><dt>Conference sponsorship request</dt><dd>REVIEW</dd></div>
+      </dl>
+      <p>Each rule matches the expected label with optional surrounding whitespace. An answer like <code>SECURITY because…</code> fails because the queue importer expects a single label. This test measures both routing and output format.</p>
+      <h2>3. Run the comparison</h2>
+      <p><a href="/#install">Install SkillCheck and choose a model</a>. From the folder with both files, run the command below.</p>
+      <pre><code>skillcheck check ./SKILL.md --task-suite tasks.json --trials 3 --explain --output result.json</code></pre>
+      <p>Five tickets × three trials × two conditions produce 30 model answers. Your provider may charge for those requests. The fixed suite skips task generation and the exact-match checks run locally, so grading needs no model calls.</p>
+      <h2>4. Find the regressions</h2>
+      <p>Open <code>result.json</code> in the <a href="/#leaderboard">report viewer</a>. Select the skill and compare the answers for the unauthorized purchase. If the model was already correct without the policy, that ticket adds no benefit. If it switches from billing to security, check that the other tickets still pass.</p>
+      <p>For example, 12 passes out of 15 with the skill and 9 out of 15 without it give an effect of +20 percentage points. Those numbers illustrate the calculation. Your run will depend on the model.</p>
+      <h2>5. Test an edit on the same tickets</h2>
+      <p>Save the original skill. Change one rule, keep the model and suite fixed, then run again with <code>--output revised.json</code>. Open both reports together. Each effect compares a skill to its own baseline. To compare revisions, inspect the with-skill rates for the same tickets across runs.</p>
+      <p>Five tickets are a starting point. Before shipping, add unseen examples from your actual workload with sensitive details removed. Include both ordinary cases and exceptions. More trials on the same tickets cannot tell you how the skill handles a new kind of request.</p>
+      <a class="link" href="https://github.com/sx4im/skillcheck/blob/main/METHODOLOGY.md">How SkillCheck calculates the interval <span class="icon external" aria-hidden="true"></span></a>
+    </main>
+  </body>
+</html>

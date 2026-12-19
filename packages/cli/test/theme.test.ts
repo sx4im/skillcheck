@@ -119,8 +119,17 @@ describe('display-width helpers', () => {
     }
   });
 
-  it('clamps layout width to sane bounds', () => {
-    expect(layoutWidth({ columns: 5 })).toBe(42); // floor
+  it('keeps wide characters, emoji and combining marks intact without adding colour in plain mode', () => {
+    expect(visibleWidth('例👩‍💻a\u0301')).toBe(5);
+    expect(truncateDisplay('例👩‍💻next', 5)).toBe('例👩‍💻…');
+    expect(truncateDisplay('例👩‍💻next', 4)).toBe('例…');
+    expect(truncateDisplay('a\u0301bcd', 2)).toBe('a\u0301…');
+    expect(truncateDisplay('abc', 0)).toBe('');
+    expect(wrapText('foo 超長文字列', 4)).toEqual(['foo', '超長', '文字', '列']);
+  });
+
+  it('leaves one cell free even on a narrow terminal', () => {
+    expect(layoutWidth({ columns: 5 })).toBe(4);
     expect(layoutWidth({ columns: 9999 })).toBe(58); // ceiling
   });
 });

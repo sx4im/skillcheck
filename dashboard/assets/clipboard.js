@@ -1,33 +1,29 @@
-// Clipboard helpers for the install commands.
-
-export function copyText(text, done) {
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text).then(done, () => fallback(text, done));
-  } else {
-    fallback(text, done);
+export function enableCopyButtons() {
+  for (const button of document.querySelectorAll('button[data-copy]')) {
+    const code = document.getElementById(button.getAttribute('data-copy') ?? '');
+    if (!code) continue;
+    const label = button.getAttribute('aria-label') ?? 'Copy';
+    let timer;
+    button.addEventListener('click', async () => {
+      let message;
+      try {
+        await navigator.clipboard.writeText(code.textContent ?? '');
+        message = 'Copied';
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(code);
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+        message = 'Copy manually';
+      }
+      button.setAttribute('data-feedback', message);
+      button.setAttribute('aria-label', message);
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        button.removeAttribute('data-feedback');
+        button.setAttribute('aria-label', label);
+      }, 1800);
+    });
   }
-}
-
-function fallback(text, done) {
-  const ta = document.createElement('textarea');
-  ta.value = text;
-  ta.style.position = 'fixed';
-  ta.style.opacity = '0';
-  document.body.appendChild(ta);
-  ta.select();
-  try {
-    document.execCommand('copy');
-  } catch {
-    // Browser environment fallback for clipboard copy
-  }
-  document.body.removeChild(ta);
-  if (done) done();
-}
-
-export function flash(btn, label = 'Copied') {
-  const prev = btn.textContent;
-  btn.textContent = label;
-  setTimeout(() => {
-    btn.textContent = prev;
-  }, 1200);
 }

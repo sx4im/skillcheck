@@ -51,6 +51,11 @@ describe('parseTaskSuite deterministic criteria', () => {
     ).toThrow(/Invalid regex in deterministic criterion of task t001/);
   });
 
+  it('rejects a misspelled deterministic operator during preflight', () => {
+    expect(() => parseTaskSuite(suite([{ prompt: 'p', criterionType: 'deterministic', criterion: 'include:yes' }])))
+      .toThrow(/Unsupported deterministic criterion for t001/);
+  });
+
   it('still rejects unknown criterion types', () => {
     expect(() =>
       parseTaskSuite(suite([{ prompt: 'p', criterionType: 'fuzzy', criterion: 'whatever' }]))

@@ -1,105 +1,78 @@
+import { writeJson } from './core/pipeline/hash.js';
+import { scorePairedObservations } from './core/pipeline/score.js';
+import { LOW_SAMPLE_TASK_THRESHOLD, summarizeScore, type EvalResult } from './core/pipeline/eval.js';
+import { stringifySafe } from './core/security/output.js';
 import { sleep } from './providers/transport.js';
-import type { EvalResult } from './eval.js';
-import { printBanner, printCheckHeader, printResultCard, startProgress } from './ui.js';
-import { paint } from './ui/theme.js';
+import { printResultCard } from './ui/card.js';
+import { openInspector } from './ui/inspector.js';
+import { startProgress } from './ui/progress.js';
+import { layoutWidth, paint, wrapText } from './ui/theme.js';
 
-export async function runDemo(): Promise<void> {
-  printBanner('showcase');
-  printCheckHeader('demo/SKILL.md (Code Review & Security Auditor)', 3, 3);
+// Each count is the number of passing trials, in order, out of four.
+// Keeping the simulated observations here lets the real scorer decide the
+// interval, verdict and satisfaction, exactly as it would for a live check.
+const cases = [
+  ['Document GET /books with page and limit parameters.', 'Describe both parameters and show a request.', 4, 2],
+  ['Explain a 429 response with Retry-After: 30.', 'Tell the caller to wait 30 seconds before retrying.', 3, 2],
+  ['Write an example for POST /books with a required title.', 'Show a JSON body and the required content type.', 4, 3],
+  ['Document an optional cursor for GET /authors.', 'Explain how to request the first and next pages.', 3, 2],
+  ['Describe DELETE /books/42 returning 204.', 'Explain that success has no response body.', 2, 2]
+] as const;
 
-  const progress = startProgress();
-
-  if (progress) {
-    progress.update({ phase: 'generating', completed: 1, total: 3 });
-    await sleep(250);
-    progress.update({ phase: 'generating', completed: 2, total: 3 });
-    await sleep(250);
-    progress.update({ phase: 'generating', completed: 3, total: 3 });
-    await sleep(200);
-
-    const totalTrials = 6;
-    for (let i = 1; i <= totalTrials; i += 1) {
-      progress.update({ phase: 'running', completed: i, total: totalTrials });
-      await sleep(100);
-    }
-
-    for (let i = 1; i <= totalTrials; i += 1) {
-      progress.update({ phase: 'grading', completed: i, total: totalTrials });
-      await sleep(100);
-    }
-
-    progress.update({ phase: 'scoring' });
-    await sleep(200);
-    progress.finish();
-  }
-
-  const demoResult: EvalResult = {
+export function demoResult(): EvalResult {
+  const trials = 4;
+  const tasks = cases.map(([prompt, criterion, withCount, withoutCount], index) => ({
+    id: `t00${index + 1}`, prompt, criterion, criterion_type: 'rubric' as const,
+    with_skill_pass_rate: withCount / trials, no_skill_pass_rate: withoutCount / trials
+  }));
+  const observations = cases.flatMap(([, , withCount, withoutCount]) =>
+    Array.from({ length: trials }, (_, i) => ({ withSkillPass: i < withCount, noSkillPass: i < withoutCount }))
+  );
+  const lowSample = tasks.length < LOW_SAMPLE_TASK_THRESHOLD;
+  return {
     skill: {
-      name: 'Code Review & Security Auditor',
-      source: 'demo/SKILL.md',
-      format: 'SKILL.md',
-      commit_hash: '9a8b7c6d5e4f3a2b1c0d',
-      domain: 'security-review',
-      tool_dependent: false
+      name: 'API Documentation', source: 'demo/SKILL.md', format: 'SKILL.md',
+      commit_hash: 'simulated', domain: 'API documentation', tool_dependent: false
     },
     config: {
-      runner_model: 'anthropic/claude-3.5-sonnet',
-      grader_model: 'openai/gpt-4o',
-      generator_model: 'openai/gpt-4o',
-      trials: 3,
-      tasks: 3,
-      temperature: 0,
-      mode: 'forced'
+      runner_model: 'demo-runner', grader_model: 'demo-grader', generator_model: 'demo-generator',
+      trials, tasks: tasks.length, temperature: 0.7, mode: 'forced'
     },
-    result: {
-      effect_pp: 22.2,
-      mean_effect_pp: 22.2,
-      satisfaction: 78.5,
-      ci_pp: [5.6, 38.9],
-      verdict: 'helps',
-      with_skill_pass: 0.778,
-      no_skill_pass: 0.556,
-      token_overhead: 412,
-      value_per_1k_tokens: 53.88,
-      low_sample: true
-    },
-    low_sample: true,
-    tasks: [
-      {
-        id: 'task-1',
-        prompt: 'Audit an Express endpoint for IDOR vulnerabilities and missing authorization checks.',
-        criterion_type: 'rubric',
-        criterion: 'Identifies missing tenant check on req.params.id and provides atomic SQL query.',
-        with_skill_pass_rate: 1.0,
-        no_skill_pass_rate: 0.67
-      },
-      {
-        id: 'task-2',
-        prompt: 'Review a Next.js Server Action handling file uploads for path traversal bugs.',
-        criterion_type: 'rubric',
-        criterion: 'Detects unsafe filename joining and verifies sanitized destination directory.',
-        with_skill_pass_rate: 0.67,
-        no_skill_pass_rate: 0.33
-      },
-      {
-        id: 'task-3',
-        prompt: 'Evaluate a cryptographic token comparison against timing side-channel attacks.',
-        criterion_type: 'rubric',
-        criterion: 'Recommends crypto.timingSafeEqual over triple-equals operator.',
-        with_skill_pass_rate: 0.67,
-        no_skill_pass_rate: 0.67
-      }
-    ],
-    reproducibility: {
-      transcript_hashes: ['demo-hash-1', 'demo-hash-2', 'demo-hash-3']
-    },
+    result: summarizeScore(scorePairedObservations(observations), 480, lowSample),
+    low_sample: lowSample,
+    tasks,
+    reproducibility: { transcript_hashes: [] },
     history: [],
     run_date: new Date().toISOString().slice(0, 10)
   };
+}
 
-  await printResultCard(demoResult);
+async function simulateProgress({ tasks, trials }: EvalResult['config']): Promise<void> {
+  const progress = startProgress();
+  const total = tasks * trials * 2;
+  await sleep(300);
+  for (const phase of ['running', 'grading'] as const) {
+    for (let completed = 0; completed <= total; completed += 2) {
+      const arms = phase === 'running' ? { withSkillCompleted: completed / 2, noSkillCompleted: completed / 2 } : {};
+      progress.update({ phase, completed, total, ...arms });
+      await sleep(40);
+    }
+  }
+  progress.update({ phase: 'scoring' });
+  progress.finish();
+}
 
-  console.log(`\n  ${paint.accent('[demo]')} ${paint.dim('This was a simulated demo run with zero API keys required.')}`);
-  console.log(`  ${paint.bold('To test your own agent skill, .cursorrules, or CLAUDE.md:')}`);
-  console.log(`    ${paint.accent('npx @sx4im/skillcheck check ./SKILL.md')}\n`);
+export async function runDemo(options: { output?: string; json: boolean; inspect: boolean }): Promise<void> {
+  const result = demoResult();
+  if (options.output) await writeJson(options.output, result);
+  if (options.json) {
+    console.log(stringifySafe(result));
+    return;
+  }
+  const width = layoutWidth();
+  console.log(paint.bold(wrapText('SkillCheck demo · Simulated data', width).join('\n')));
+  if (process.stderr.isTTY && process.env.TERM !== 'dumb') await simulateProgress(result.config);
+  await printResultCard(result, options.output);
+  if (options.inspect) await openInspector(result);
+  console.log(paint.dim(wrapText('Try your own skill with skillcheck check ./SKILL.md', width).join('\n')));
 }

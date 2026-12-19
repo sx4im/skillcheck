@@ -4,8 +4,8 @@
   "description": "A/B test your agent skills. Find out if your SKILL.md actually helps the model.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0b1220",
-  "theme_color": "#0b1220",
+  "background_color": "#fbfbf9",
+  "theme_color": "#fbfbf9",
   "icons": [
     { "src": "/assets/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
   ]

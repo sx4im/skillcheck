@@ -1,3 +1,4 @@
+import './mock-provider-fetch.js';
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { fetchProviderModels, verifyProviderKey, createLlmClient } from '../src/providers/providers.js';
 

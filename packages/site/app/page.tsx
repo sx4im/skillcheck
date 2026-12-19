@@ -1,29 +1,40 @@
 import { LeaderboardTable } from '../components/LeaderboardTable';
-import { loadResults } from '../lib/results';
+import { leaderboardRow, loadResults } from '../lib/results';
 
 export default async function HomePage() {
   const results = await loadResults();
-  const helps = results.filter((result) => result.result.verdict === 'helps').length;
-  const placebo = results.filter((result) => result.result.verdict === 'placebo').length;
-  const rot = new Set(results.filter((result) => result.rot?.status === 'rot').map((result) => result.rot?.key)).size;
+  const counts = { helps: 0, placebo: 0, harms: 0 };
+  const rot = new Set<string>();
+  for (const run of results) {
+    counts[run.result.verdict]++;
+    if (run.rot?.status === 'rot') rot.add(run.rot.key);
+  }
 
   return (
     <main className="shell">
-      <section className="hero">
-        <div className="eyebrow">forced-injection mode / static evidence</div>
-        <h1>skillcheck leaderboard</h1>
-        <p className="lede">
-          A committed, reproducible scoreboard for agent skills. Each row links to the exact task suite, model config,
-          and verification command used to reproduce the score.
-        </p>
-      </section>
-      <section className="grid">
-        <div className="stat"><strong>{results.length}</strong>results</div>
-        <div className="stat"><strong>{helps}</strong>helps</div>
-        <div className="stat"><strong>{placebo}</strong>placebo</div>
-        <div className="stat"><strong>{rot}</strong>rot flags</div>
-      </section>
-      <LeaderboardTable results={results} />
+      <header>
+        <h1>Evaluation results</h1>
+        <p>Compare pass rates with and without each skill. Select a run to inspect its tasks, models and verification command.</p>
+      </header>
+      {results.length ? (
+        <>
+          <div className="grid">
+            <div><strong>{results.length}</strong>Runs</div>
+            <div><strong className="helps">{counts.helps}</strong>Helps</div>
+            <div><strong className="placebo">{counts.placebo}</strong>Placebo</div>
+            <div><strong className="harms">{counts.harms}</strong>Harms</div>
+            {results.some(run => run.rot) && <div><strong>{rot.size}</strong>Rot flags</div>}
+          </div>
+          <LeaderboardTable results={results.map(leaderboardRow)} />
+        </>
+      ) : (
+        <section className="panel">
+          <h2>No saved runs yet</h2>
+          <p>Save an evaluation in the results directory and rebuild the leaderboard.</p>
+          <pre>skillcheck check ./SKILL.md --tasks 5 --output results/check.json{'\n'}npm run site:build</pre>
+          <a href="https://www.skillcheck.page/#leaderboard">Explore sample reports</a>
+        </section>
+      )}
     </main>
   );
 }

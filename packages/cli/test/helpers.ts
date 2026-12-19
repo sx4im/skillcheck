@@ -1,4 +1,4 @@
-import type { ProviderConfig } from '../src/providers/types.js';
+import type { CompletionRequest, LlmClient, ProviderConfig } from '../src/providers/types.js';
 
 export const PASS_MARKER = 'SKILL_PASS_MARKER';
 
@@ -15,15 +15,20 @@ export const testProviderConfig: ProviderConfig = {
   graderModel: 'meta/llama-3.1-70b-instruct'
 };
 
-export class FakeOpenAiCompatClient {
+function requestText(request: CompletionRequest, role: 'system' | 'user'): string {
+  const content = request.messages.find(message => message.role === role)?.content ?? '';
+  return typeof content === 'string' ? content : content.map(part => part.text).join('');
+}
+
+export class FakeOpenAiCompatClient implements LlmClient {
   constructor(
     public config: unknown,
     public options?: unknown
   ) {}
 
-  async complete(request: { messages: Array<{ role: string; content: string }> }) {
-    const system = request.messages.find((m) => m.role === 'system')?.content ?? '';
-    const user = request.messages.find((m) => m.role === 'user')?.content ?? '';
+  async complete(request: CompletionRequest) {
+    const system = requestText(request, 'system');
+    const user = requestText(request, 'user');
     const withSkill = /skill instructions/i.test(system);
     const usage = { promptTokens: withSkill ? 100 : 20, completionTokens: 5, totalTokens: withSkill ? 105 : 25 };
 
@@ -60,8 +65,8 @@ export class ShiftingGeneratorClient extends FakeOpenAiCompatClient {
     ShiftingGeneratorClient.failAfterCalls = Number.POSITIVE_INFINITY;
   }
 
-  async complete(request: { messages: Array<{ role: string; content: string }> }) {
-    const system = request.messages.find((m) => m.role === 'system')?.content ?? '';
+  async complete(request: CompletionRequest) {
+    const system = requestText(request, 'system');
     if (/evaluation tasks/i.test(system)) {
       ShiftingGeneratorClient.generateCalls += 1;
       if (ShiftingGeneratorClient.generateCalls + ShiftingGeneratorClient.otherCalls > ShiftingGeneratorClient.failAfterCalls) {
@@ -88,8 +93,8 @@ export class ShiftingGeneratorClient extends FakeOpenAiCompatClient {
 }
 
 export class OutOfOrderMockClient extends FakeOpenAiCompatClient {
-  async complete(request: { messages: Array<{ role: string; content: string }> }) {
-    const system = request.messages.find((m) => m.role === 'system')?.content ?? '';
+  async complete(request: CompletionRequest) {
+    const system = requestText(request, 'system');
     const withSkill = /skill instructions/i.test(system);
     // Add artificial delay to with_skill so no_skill resolves first under concurrency
     if (withSkill) {

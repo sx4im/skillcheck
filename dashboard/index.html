@@ -3,19 +3,19 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <script>document.documentElement.classList.add('js');</script>
 
-    <title>SkillCheck: A/B Test Your Agent Skills | Does Your SKILL.md Actually Help?</title>
+    <title>SkillCheck | A/B test SKILL.md and agent instructions</title>
     <meta name="description" content="SkillCheck is an open-source CLI for A/B testing SKILL.md, AGENTS.md, and CLAUDE.md files. Compare pass rates with blind grading using your own model provider or a local model." />
     <link rel="canonical" href="https://www.skillcheck.page/" />
     <meta name="robots" content="index, follow, max-image-preview:large" />
-    <meta name="theme-color" content="#0b1220" />
+    <meta name="theme-color" content="#fbfbf9" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#171816" media="(prefers-color-scheme: dark)" />
     <meta name="author" content="sx4im" />
 
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="SkillCheck" />
     <meta property="og:title" content="SkillCheck: A/B Test Your Agent Skills" />
-    <meta property="og:description" content="Find out if your SKILL.md actually helps the model or is just a placebo. Blind grading, confidence intervals, one clear verdict." />
+    <meta property="og:description" content="Compare pass rates with and without your skill. Inspect individual prompts, grading criteria and confidence intervals in your browser." />
     <meta property="og:url" content="https://www.skillcheck.page/" />
     <meta property="og:image" content="https://www.skillcheck.page/assets/og.png" />
     <meta property="og:image:width" content="1200" />
@@ -24,15 +24,14 @@
 
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="SkillCheck: A/B Test Your Agent Skills" />
-    <meta name="twitter:description" content="Find out if your SKILL.md actually helps the model or is just a placebo. Blind grading, confidence intervals, one clear verdict." />
+    <meta name="twitter:description" content="Compare pass rates with and without your skill. Inspect individual prompts, grading criteria and confidence intervals in your browser." />
     <meta name="twitter:image" content="https://www.skillcheck.page/assets/og.png" />
 
     <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" sizes="any" />
     <link rel="manifest" href="/site.webmanifest" />
 
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="preload" href="/assets/fonts/geist.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/assets/fonts/newsreader-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/assets/styles.css" />
 
     <script type="application/ld+json">
@@ -65,7 +64,7 @@
           "image": "https://www.skillcheck.page/assets/favicon.svg",
           "applicationCategory": "DeveloperApplication",
           "operatingSystem": "Windows, macOS, Linux",
-          "description": "SkillCheck runs a blind A/B test on agent skill files (SKILL.md, AGENTS.md, CLAUDE.md) and reports whether the skill helps the model, with bootstrap confidence intervals and a 0 to 100 quality score.",
+          "description": "SkillCheck runs a blind A/B test on agent skill files (SKILL.md, AGENTS.md, CLAUDE.md) and reports the change in pass rate with a bootstrap confidence interval.",
           "downloadUrl": "https://www.npmjs.com/package/@sx4im/skillcheck",
           "softwareHelp": "https://github.com/sx4im/skillcheck#readme",
           "offers": { "@type": "Offer", "name": "SkillCheck CLI", "price": "0", "priceCurrency": "USD", "description": "Free, MIT-licensed CLI. Model usage is billed directly by your provider or runs on your own machine." },
@@ -74,542 +73,230 @@
       ]
     }
     </script>
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "FAQPage",
-      "mainEntity": [
-        {
-          "@type": "Question",
-          "name": "What is SkillCheck?",
-          "acceptedAnswer": { "@type": "Answer", "text": "SkillCheck is an open-source CLI that measures whether an agent skill file actually improves task performance. It runs a controlled A/B experiment: tasks are solved with and without your skill, graded blind, and scored with a bootstrap confidence interval." }
-        },
-        {
-          "@type": "Question",
-          "name": "How does SkillCheck test a skill?",
-          "acceptedAnswer": { "@type": "Answer", "text": "SkillCheck reads your skill's declared domain and generates fresh evaluation tasks from the domain only, so tasks can never leak the skill's instructions. Each task runs in two arms, with and without the skill injected as a system prompt. A separate grader model scores every output blind, then a 1,000 iteration paired bootstrap produces the effect size, a 95% confidence interval, and one verdict: HELPS, PLACEBO, or HARMS." }
-        },
-        {
-          "@type": "Question",
-          "name": "Which skill files can I check?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Any Markdown skill file: SKILL.md, AGENTS.md, CLAUDE.md, or any other .md file. You can also point SkillCheck at a folder that contains one and pick the file interactively." }
-        },
-        {
-          "@type": "Question",
-          "name": "Do I need my own model API key?",
-          "acceptedAnswer": { "@type": "Answer", "text": "For a hosted model, use your own API key from OpenAI, Anthropic, Gemini, Groq, Mistral, OpenRouter, or NVIDIA NIM. Any usage charges come directly from your provider. You can also run with a local model through Ollama, LM Studio, or vLLM." }
-        },
-        {
-          "@type": "Question",
-          "name": "What does a PLACEBO verdict mean?",
-          "acceptedAnswer": { "@type": "Answer", "text": "PLACEBO means the 95% confidence interval for the skill's effect overlaps zero: no measurable difference between running with and without the skill. It does not always mean the skill is bad, but it does mean you are paying tokens for an effect you cannot demonstrate." }
-        },
-        {
-          "@type": "Question",
-          "name": "Is SkillCheck open source?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Yes. The SkillCheck CLI, evaluation framework, benchmark methodology, and website are open-source under the MIT license. You can inspect the codebase and contribute on GitHub at github.com/sx4im/skillcheck." }
-        }
-      ]
-    }
-    </script>
   </head>
-  <body>
-    <div class="stripe" aria-hidden="true"></div>
-    <nav class="nav" aria-label="Main">
-      <div class="wrap">
-        <a class="brand" href="/" aria-label="SkillCheck home">
-          <span class="mark" aria-hidden="true">
-            <svg width="24" height="18" viewBox="0 0 52 38" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <defs>
-                <linearGradient id="gnav-a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#3b82f6"/></linearGradient>
-                <linearGradient id="gnav-b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b82f6"/><stop offset="1" stop-color="#6366f1"/></linearGradient>
-              </defs>
-              <path d="M9 0h13l-9 38H0L9 0Z" fill="url(#gnav-a)"/>
-              <path d="M27 0h13l-9 38H18L27 0Z" fill="url(#gnav-b)"/>
-            </svg>
-          </span>
+  <body id="top">
+    <a class="skip" href="#leaderboard">Skip to report viewer</a>
+    <nav aria-label="Main">
+      <div class="wrap nav-inner">
+        <a class="brand" href="#top" aria-label="SkillCheck home">
+          <img src="/assets/favicon.svg" width="26" height="26" alt="" />
           SkillCheck
         </a>
-        <div class="links">
+        <button id="menu" type="button" aria-expanded="false" aria-controls="navigation" aria-label="Menu">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <path d="M3 6h18"/><path d="M3 12h18"/><path d="M3 18h18"/>
+          </svg>
+        </button>
+        <div class="nav-links" id="navigation">
+          <a href="#leaderboard">Report viewer</a>
           <a href="#how">How it works</a>
-          <a href="#features">Features</a>
-          <a href="#result">The result</a>
-          <a href="#leaderboard">Example report</a>
-          <a href="#pricing">Pricing</a>
-          <a href="#faq">FAQ</a>
-          <a href="https://github.com/sx4im/skillcheck" rel="noopener">Docs</a>
+          <a href="#badge">Badge</a>
+          <a href="/guides/test-skill-md/">Example suite</a>
+          <a class="button primary" href="#install">Install CLI</a>
         </div>
-        <div class="spacer"></div>
-        <a class="btn btn-primary btn-sm" href="#install">Install CLI</a>
+        <a class="github" href="https://github.com/sx4im/skillcheck" aria-label="SkillCheck on GitHub">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 .3a12 12 0 0 0-3.79 23.39c.6.1.82-.26.82-.58l-.02-2.23c-3.34.72-4.04-1.42-4.04-1.42-.55-1.4-1.34-1.77-1.34-1.77-1.1-.74.08-.73.08-.73 1.2.09 1.84 1.24 1.84 1.24 1.07 1.84 2.8 1.31 3.49 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.34-5.47-5.94 0-1.31.47-2.39 1.24-3.23-.13-.3-.54-1.53.12-3.19 0 0 1.01-.32 3.3 1.23a11.4 11.4 0 0 1 6.02 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.66.25 2.89.12 3.19.77.84 1.24 1.92 1.24 3.23 0 4.61-2.81 5.63-5.48 5.93.43.37.81 1.1.81 2.23l-.01 3.3c0 .32.22.69.83.57A12 12 0 0 0 12 .3Z"/>
+          </svg>
+        </a>
       </div>
     </nav>
 
-    <header class="hero">
-      <div class="wrap">
-        <div>
-          <span class="hero-pill reveal"><span class="dot" aria-hidden="true"></span> Open source. Use your own API key or local model.</span>
-          <h1 class="reveal" style="--d:60ms">Does your skill actually help?</h1>
-          <p class="lead reveal" style="--d:120ms">
-            Run the same tasks with and without your skill. SkillCheck grades the
-            answers blind and measures how much the skill changes the pass rate.
-          </p>
-          <div class="cta-row reveal" style="--d:180ms">
-            <a class="btn btn-primary" href="#install">Install the CLI</a>
-            <a class="btn btn-outline" href="https://github.com/sx4im/skillcheck" rel="noopener">Star on GitHub</a>
-          </div>
-          <p class="hero-note reveal" style="--d:240ms">
-            <strong>npx @sx4im/skillcheck@latest demo</strong> to try the demo.
-            <a href="https://github.com/sx4im/skillcheck/releases/latest" rel="noopener">Latest GitHub release</a>.
-          </p>
-        </div>
-        <div class="reveal" style="--d:200ms">
-          <div class="terminal" id="terminal" aria-hidden="true">
-            <div class="terminal-bar">
-              <span class="tl"></span><span class="tl"></span><span class="tl"></span>
-              <span class="title">skillcheck</span>
+    <main>
+      <header class="hero">
+        <div class="wrap hero-inner">
+          <div class="intro">
+            <h1>Does your skill actually help?</h1>
+            <p>Run the same tasks with and without your agent skill. SkillCheck grades each answer blind.</p>
+            <div class="command">
+              <code id="demoCode">npx @sx4im/skillcheck@latest demo</code>
+              <button class="copy" data-copy="demoCode" aria-label="Copy demo command"></button>
             </div>
-            <div class="terminal-body" id="terminalBody"></div>
+            <div class="hero-note">No API key needed for the demo. <a href="#leaderboard">Explore reports <span class="icon down" aria-hidden="true"></span></a></div>
           </div>
+          <section class="demo" aria-label="Measured pass rates by task" id="result">
+            <div class="demo-rates">
+              <div class="with-skill">With skill <strong id="with-rate">–</strong></div>
+              <div class="without-skill">Without skill <strong id="without-rate">–</strong></div>
+              <div id="demo-effect"></div>
+            </div>
+            <div class="plot">
+              <div class="scale" aria-hidden="true">
+                <span>100%</span><span>75%</span><span>50%</span><span>25%</span><span>0%</span>
+              </div>
+              <svg id="curves" viewBox="0 0 400 100" preserveAspectRatio="none" aria-hidden="true">
+                <defs>
+                  <pattern id="hatch" width="7" height="5" patternUnits="userSpaceOnUse">
+                    <path d="M0 5 7 0" vector-effect="non-scaling-stroke"/>
+                  </pattern>
+                </defs>
+                <path id="difference" fill="url(#hatch)"/>
+                <path id="without-line" class="series" vector-effect="non-scaling-stroke"/>
+                <path id="with-line" class="series" vector-effect="non-scaling-stroke"/>
+              </svg>
+              <div id="task-points" role="group" aria-label="Inspect a task"></div>
+            </div>
+            <div class="demo-controls">
+              <div class="switcher" role="group" aria-label="Public benchmarks">
+                <button type="button" id="previous" aria-label="Previous benchmark"><span class="icon left" aria-hidden="true"></span></button>
+                <button type="button" id="next" aria-label="Next benchmark"><span class="icon right" aria-hidden="true"></span></button>
+              </div>
+              <div class="demo-caption">
+                <h2 id="demo-name"></h2>
+                <p><span id="trial-count"></span></p>
+              </div>
+              <button class="link" id="view-demo" aria-haspopup="dialog">View report <span class="icon external" aria-hidden="true"></span></button>
+            </div>
+            <p class="sr-only" id="demo-status" role="status"></p>
+          </section>
         </div>
-      </div>
-    </header>
+      </header>
 
-    <section class="stats" aria-label="SkillCheck by the numbers">
-      <div class="wrap">
-        <div class="stat reveal"><div class="n" data-count="2">2</div><div class="l">Arms per task: with and without the skill</div></div>
-        <div class="stat reveal" style="--d:80ms"><div class="n" data-count="1000">1,000</div><div class="l">Bootstrap resamples behind every verdict</div></div>
-        <div class="stat reveal" style="--d:160ms"><div class="n">95%</div><div class="l">Confidence interval on the measured effect</div></div>
-        <div class="stat reveal" style="--d:240ms"><div class="n" data-count="3">3</div><div class="l">Verdicts: helps, placebo, harms</div></div>
-      </div>
-    </section>
-
-    <section class="section" id="problem">
-      <div class="wrap">
-        <div class="section-head reveal">
-          <span class="eyebrow">The problem</span>
-          <h2>Skills ship on vibes</h2>
-          <p>
-            A skill file changes your agent's behavior on every single request.
-            Yet almost nobody measures whether that change is an improvement.
-          </p>
-        </div>
-        <div class="grid grid-3" style="margin-top:48px">
-          <div class="card reveal">
-            <div class="icon" aria-hidden="true">?</div>
-            <h3>Untested by default</h3>
-            <p>Skills get written, committed, and shared without a single controlled comparison. "It feels better" is the entire QA process.</p>
+      <section class="wrap reports" id="leaderboard" aria-labelledby="report-title">
+        <div class="section-top">
+          <div>
+            <h2 id="report-title">Report viewer</h2>
+            <p id="report-source">Six tasks per skill, three trials per arm. Open your own JSON privately in this tab.</p>
           </div>
-          <div class="card reveal" style="--d:100ms">
-            <div class="icon" aria-hidden="true">$</div>
-            <h3>Placebo tax</h3>
-            <p>Every skill costs prompt tokens on every call. A skill that does nothing still bills you for the privilege, forever.</p>
-          </div>
-          <div class="card reveal" style="--d:200ms">
-            <div class="icon" aria-hidden="true">!</div>
-            <h3>Silent rot</h3>
-            <p>Models change underneath you. A skill that helped six months ago can quietly become useless, or start hurting, after an upgrade.</p>
+          <div class="actions">
+            <button id="reset" class="link" hidden>Clear files</button>
+            <input type="file" accept=".json,application/json" multiple id="files" hidden />
+            <button class="button open" id="open" type="button">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 17V6c0-1 .7-2 2-2h5l2 3h7a2 2 0 0 1 2 2v2"/><path d="M3 18l3-7h16l-3 8H5a2 2 0 0 1-2-2Z"/>
+              </svg>
+              Open JSON
+            </button>
           </div>
         </div>
-      </div>
-    </section>
-
-    <section class="section band" id="how">
-      <div class="wrap">
-        <div class="section-head center reveal">
-          <span class="eyebrow">How it works</span>
-          <h2>A drug trial for your skill</h2>
-          <p>One command runs the whole experiment. No setup, no harness, no notebooks.</p>
-        </div>
-        <div class="pipeline">
-          <div class="step reveal">
-            <div class="pin" aria-hidden="true">1</div>
-            <h3>Normalize</h3>
-            <p>Your skill file is parsed and its declared domain extracted from front matter or the first heading.</p>
+        <p id="file-error" role="alert"></p>
+        <noscript>Enable JavaScript to inspect JSON results locally. The CLI and installation guide work without it.</noscript>
+        <div class="viewer">
+          <div class="tools">
+            <label class="search">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/>
+              </svg>
+              <input type="search" id="search" aria-label="Search by skill, domain or model" placeholder="Search skills, domains or models" />
+            </label>
+            <div class="filters" role="group" aria-label="Filter by verdict">
+              <button data-filter="all" aria-pressed="true">All <span></span></button>
+              <button data-filter="helps" aria-pressed="false">Helps <span></span></button>
+              <button data-filter="placebo" aria-pressed="false">Placebo <span></span></button>
+              <button data-filter="harms" aria-pressed="false">Harms <span></span></button>
+            </div>
           </div>
-          <div class="step reveal" style="--d:60ms">
-            <div class="pin" aria-hidden="true">2</div>
-            <h3>Generate tasks</h3>
-            <p>A generator model writes fresh evaluation tasks from the domain only. It never sees the skill body, so tasks cannot leak its instructions.</p>
-          </div>
-          <div class="step reveal" style="--d:120ms">
-            <div class="pin" aria-hidden="true">3</div>
-            <h3>Run both arms</h3>
-            <p>Every task runs with the skill injected as a system prompt, and again without it. Same model, same temperature, same everything else.</p>
-          </div>
-          <div class="step reveal" style="--d:180ms">
-            <div class="pin" aria-hidden="true">4</div>
-            <h3>Grade blind</h3>
-            <p>A separate grader scores each output against the task's pass criterion at temperature 0. It never knows which arm produced the output.</p>
-          </div>
-          <div class="step reveal" style="--d:240ms">
-            <div class="pin" aria-hidden="true">5</div>
-            <h3>Score the difference</h3>
-            <p>A 1,000 iteration paired bootstrap turns the pass rates into an effect size, a 95% confidence interval, and one verdict: <code>HELPS</code>, <code>PLACEBO</code>, or <code>HARMS</code>.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="section" id="features">
-      <div class="wrap">
-        <div class="section-head center reveal">
-          <span class="eyebrow">What you get</span>
-          <h2>Evidence, not anecdotes</h2>
-          <p>SkillCheck produces numbers you can put in a PR description. Every run is reproducible and every score carries its uncertainty.</p>
-        </div>
-        <div class="grid grid-3" style="margin-top:48px">
-          <div class="card reveal">
-            <h3>Forced-injection A/B</h3>
-            <p>The same tasks run twice, with and without your skill. The delta in pass rate is the skill's measured effect in percentage points.</p>
-          </div>
-          <div class="card reveal" style="--d:60ms">
-            <h3>Blind grading</h3>
-            <p>Outputs are shuffled before grading, so the grader cannot favor either arm. No self-evaluation bias, no cherry-picking.</p>
-          </div>
-          <div class="card reveal" style="--d:120ms">
-            <h3>Bootstrap confidence</h3>
-            <p>1,000 paired resamples build a 95% interval around the effect. The verdict only says HELPS when the interval clears zero.</p>
-          </div>
-          <div class="card reveal" style="--d:0ms">
-            <h3>Rot detection</h3>
-            <p>Re-run saved results against new model releases. If a verdict flips from HELPS to PLACEBO, you know the skill rotted before your users do.</p>
-          </div>
-          <div class="card reveal" style="--d:60ms">
-            <h3>Reproducible by design</h3>
-            <p>Every result records the skill hash, task suite, model versions, and transcript hashes. Anyone can re-run and verify the number.</p>
-          </div>
-          <div class="card reveal" style="--d:120ms">
-            <h3>Token aware</h3>
-            <p>SkillCheck counts the prompt tokens your skill adds and reports value per 1k tokens. A small win that triples your context is not a win.</p>
-          </div>
-        </div>
-        <div class="chips reveal" aria-label="Supported skill formats">
-          <span class="chip">SKILL.md</span>
-          <span class="chip">AGENTS.md</span>
-          <span class="chip">CLAUDE.md</span>
-          <span class="chip">any *.md file</span>
-          <span class="chip">whole folders</span>
-        </div>
-      </div>
-    </section>
-
-    <section class="section band" id="result">
-      <div class="wrap">
-        <div class="section-head reveal">
-          <span class="eyebrow">The result</span>
-          <h2>One card. One answer.</h2>
-          <p>No dashboards to interpret. The CLI prints a single result card that says whether the skill earned its place in your prompt.</p>
-        </div>
-        <div class="anatomy">
-          <div class="result-card reveal" role="img" aria-label="Example SkillCheck result card showing a HELPS verdict">
-            <div class="row"><span class="k">Skill</span><span class="v">api-documentation</span></div>
-            <div class="row"><span class="k">Run size</span><span class="v">5 tasks × 3 trials</span></div>
-            <div class="hr"></div>
-            <div class="row"><span class="k">Verdict</span><span><span class="badge-helps">HELPS</span></span></div>
-            <div class="row"><span class="k">With skill</span><span class="v">80.0% of tasks passed</span></div>
-            <div class="row"><span class="k">Without skill</span><span class="v">55.0% of tasks passed</span></div>
-            <div class="row"><span class="k">Skill effect</span><span class="v">+25.0 pp <span class="dim">change in pass rate</span></span></div>
-            <div class="row"><span class="k">Confidence</span><span class="v">+8.0 pp to +42.0 pp <span class="dim">(95%)</span></span></div>
-            <div class="row"><span class="k">Token cost</span><span class="v">+480 <span class="dim">tokens per call</span></span></div>
-            <div class="hr"></div>
-            <div class="row"><span class="k">Satisfaction</span><span class="v t-ok">75.0/100 GOOD</span></div>
-          </div>
-          <ul class="legend">
-            <li class="reveal"><span class="t">Verdict</span><span class="d">HELPS, PLACEBO, or HARMS, decided by whether the 95% interval clears zero. No interval, no claim.</span></li>
-            <li class="reveal" style="--d:60ms"><span class="t">Skill effect</span><span class="d">The change in pass rate, in percentage points. This is the number to quote in your PR.</span></li>
-            <li class="reveal" style="--d:120ms"><span class="t">Token cost</span><span class="d">What the skill adds to every prompt. Weigh it against the effect before shipping.</span></li>
-            <li class="reveal" style="--d:180ms"><span class="t">Satisfaction</span><span class="d">A 0 to 100 quality score where 50 means no effect. Quick to read, backed by the bootstrap.</span></li>
-          </ul>
-        </div>
-      </div>
-    </section>
-
-    <section class="section" id="leaderboard">
-      <div class="wrap">
-        <div class="section-head reveal">
-          <span class="eyebrow">Benchmark Report Format</span>
-          <h2>Example report</h2>
-          <p>
-            Illustrative report showing the Skillcheck A/B evaluation format and output schema.
-            Each evaluation runs paired trials with and without the skill, applies blind grading (the grader is blind to which arm produced an output, the subject model cannot be) with presentation order determined by a seeded shuffle, and computes effect sizes with a 1,000-iteration paired bootstrap confidence interval.
-          </p>
-          <p class="dim" style="margin-top: 8px; font-size: 13px;">
-            <em>Note: The table below shows sample evaluation output schema for illustration. Skillcheck does not publish performance claims for third-party skills without committed, reproducible evaluation result files.</em>
-          </p>
-        </div>
-
-        <div class="lb-stats reveal">
-          <div class="lb-stat"><strong>4</strong><span>Sample Runs</span></div>
-          <div class="lb-stat"><strong style="color:var(--success)">2</strong><span>Helps</span></div>
-          <div class="lb-stat"><strong style="color:var(--warning)">1</strong><span>Placebo</span></div>
-          <div class="lb-stat"><strong style="color:var(--error)">1</strong><span>Harms</span></div>
-        </div>
-
-        <div class="lb-toolbar reveal">
-          <input
-            id="lbSearch"
-            class="lb-search"
-            type="search"
-            placeholder="Search by sample skill name, domain, or model..."
-            aria-label="Search example report"
-          />
-          <div class="lb-filters" role="group" aria-label="Filter by verdict">
-            <button class="lb-filter-btn active" data-filter="all">All (4)</button>
-            <button class="lb-filter-btn" data-filter="helps">Helps (2)</button>
-            <button class="lb-filter-btn" data-filter="placebo">Placebo (1)</button>
-            <button class="lb-filter-btn" data-filter="harms">Harms (1)</button>
-          </div>
-        </div>
-
-        <div class="lb-table-wrap reveal">
-          <table class="lb-table" id="lbTable">
+          <p id="status" role="status" class="sr-only"></p>
+          <table aria-label="Evaluation reports">
             <thead>
-              <tr>
-                <th>Skill / Source</th>
-                <th>Domain</th>
-                <th>Effect Size (95% CI)</th>
-                <th>Verdict</th>
-                <th>Token Overhead</th>
-                <th>Model</th>
-              </tr>
+              <tr><th>Skill</th><th>Runner</th><th>Pass rate <span>with / without</span></th><th>Effect <span>95% interval</span></th><th>Tokens</th><th>Verdict</th><th aria-label="Details"></th></tr>
             </thead>
-            <tbody>
-              <tr data-verdict="helps">
-                <td>
-                  <div style="display:flex; align-items:center; gap:8px;">
-                    <span class="skill-name">nextjs-app-router</span>
-                    <span class="badge badge-outline" style="text-transform:uppercase; font-size:10px; font-weight:700;">EXAMPLE</span>
-                  </div>
-                  <span class="skill-source">example, not a real file</span>
-                </td>
-                <td><span class="badge badge-outline">web / routing</span></td>
-                <td><span class="effect-pos">+24.0 pp</span> <span class="t-dim">[+8.0, +40.0]</span></td>
-                <td><span class="badge-helps">HELPS</span></td>
-                <td class="mono">+420 tok</td>
-                <td class="mono t-dim">gpt-4o</td>
-              </tr>
-              <tr data-verdict="helps">
-                <td>
-                  <div style="display:flex; align-items:center; gap:8px;">
-                    <span class="skill-name">typescript-strict-types</span>
-                    <span class="badge badge-outline" style="text-transform:uppercase; font-size:10px; font-weight:700;">EXAMPLE</span>
-                  </div>
-                  <span class="skill-source">example, not a real file</span>
-                </td>
-                <td><span class="badge badge-outline">type-safety</span></td>
-                <td><span class="effect-pos">+18.5 pp</span> <span class="t-dim">[+5.0, +32.0]</span></td>
-                <td><span class="badge-helps">HELPS</span></td>
-                <td class="mono">+350 tok</td>
-                <td class="mono t-dim">claude-sonnet-4-5</td>
-              </tr>
-              <tr data-verdict="placebo">
-                <td>
-                  <div style="display:flex; align-items:center; gap:8px;">
-                    <span class="skill-name">git-commit-standards</span>
-                    <span class="badge badge-outline" style="text-transform:uppercase; font-size:10px; font-weight:700;">EXAMPLE</span>
-                  </div>
-                  <span class="skill-source">example, not a real file</span>
-                </td>
-                <td><span class="badge badge-outline">developer-tools</span></td>
-                <td><span class="effect-neu">+1.5 pp</span> <span class="t-dim">[-4.0, +7.0]</span></td>
-                <td><span class="badge-placebo">PLACEBO</span></td>
-                <td class="mono">+280 tok</td>
-                <td class="mono t-dim">gpt-4o</td>
-              </tr>
-              <tr data-verdict="harms">
-                <td>
-                  <div style="display:flex; align-items:center; gap:8px;">
-                    <span class="skill-name">python-async-patterns</span>
-                    <span class="badge badge-outline" style="text-transform:uppercase; font-size:10px; font-weight:700;">EXAMPLE</span>
-                  </div>
-                  <span class="skill-source">example, not a real file</span>
-                </td>
-                <td><span class="badge badge-outline">concurrency</span></td>
-                <td><span class="effect-neg">-6.0 pp</span> <span class="t-dim">[-14.0, -1.0]</span></td>
-                <td><span class="badge-harms">HARMS</span></td>
-                <td class="mono">+620 tok</td>
-                <td class="mono t-dim">claude-sonnet-4-5</td>
-              </tr>
-              <tr id="lbNoMatches" style="display:none;">
-                <td colspan="6" style="text-align:center; padding:32px 16px; color:var(--muted);">No matching example skills found.</td>
-              </tr>
-            </tbody>
+            <tbody id="runs"></tbody>
           </table>
+          <p id="empty" hidden>No matching reports. <button class="link" id="clear-search">Clear filters</button></p>
         </div>
-      </div>
-    </section>
+        <p class="table-note">Select a skill to inspect each task. Effects are in percentage points (pp).</p>
+      </section>
 
-    <script>
-      (function() {
-        const searchInput = document.getElementById('lbSearch');
-        const filterBtns = document.querySelectorAll('.lb-filter-btn');
-        const rows = document.querySelectorAll('#lbTable tbody tr:not(#lbNoMatches)');
-        const noMatchesRow = document.getElementById('lbNoMatches');
-        let currentFilter = 'all';
-
-        function applyFilters() {
-          const query = (searchInput?.value || '').toLowerCase().trim();
-          let visibleCount = 0;
-          rows.forEach(function(row) {
-            const verdict = row.getAttribute('data-verdict');
-            const text = row.textContent.toLowerCase();
-            const matchesVerdict = currentFilter === 'all' || verdict === currentFilter;
-            const matchesQuery = !query || text.includes(query);
-            const show = matchesVerdict && matchesQuery;
-            row.style.display = show ? '' : 'none';
-            if (show) visibleCount++;
-          });
-          if (noMatchesRow) {
-            noMatchesRow.style.display = visibleCount === 0 ? '' : 'none';
-          }
-        }
-
-        if (searchInput) {
-          searchInput.addEventListener('input', applyFilters);
-        }
-
-        filterBtns.forEach(function(btn) {
-          btn.addEventListener('click', function() {
-            filterBtns.forEach(function(b) { b.classList.remove('active'); });
-            btn.classList.add('active');
-            currentFilter = btn.getAttribute('data-filter') || 'all';
-            applyFilters();
-          });
-        });
-      })();
-    </script>
-
-    <section class="section" id="pricing">
-      <div class="wrap" style="text-align:center">
-        <div class="section-head center reveal">
-          <h2>Free, open-source CLI</h2>
-          <p>Install SkillCheck for free and choose where to run your models.</p>
+      <section class="wrap split" id="how">
+        <div>
+          <h2>How it works</h2>
+          <p>SkillCheck measures what changes when the model receives your instructions. The runner answers in text and has no access to your tools or files.</p>
+          <a class="link" href="https://github.com/sx4im/skillcheck/blob/main/METHODOLOGY.md">Read the methodology <span class="icon external" aria-hidden="true"></span></a>
         </div>
-        <div class="tiers">
-          <div class="tier reveal">
-            <div class="name">SkillCheck CLI</div>
-            <div class="price">$0</div>
-            <ul>
-              <li>MIT licensed</li>
-              <li>Blind grading and bootstrap CI</li>
-            </ul>
-            <a class="btn btn-outline" href="#install" style="width:100%">Install the CLI</a>
-          </div>
-          <div class="tier tier-featured reveal" style="--d:100ms">
-            <div class="name">Model usage</div>
-            <div class="price">BYOK</div>
-            <ul>
-              <li>Pay your model provider directly for usage</li>
-              <li>Run local models on your own machine</li>
-            </ul>
-            <a class="btn btn-primary" href="#faq" style="width:100%">See model options</a>
-          </div>
-        </div>
-      </div>
-    </section>
+        <ol id="features">
+          <li><h3>Choose tasks</h3><p>Use a saved suite or generate tasks from a topic. Set <code>--domain</code> to keep instructions in your headings out of the topic.</p></li>
+          <li><h3>Compare answers</h3><p>The same model answers each task with and without the skill. A grader sees the answer and rubric without the arm label. You can also use deterministic checks.</p></li>
+          <li><h3>Read the effect</h3><p>SkillCheck subtracts the baseline pass rate and resamples the paired trials 1,000 times. A 95% interval above zero gives <strong>HELPS</strong>, below zero gives <strong>HARMS</strong>, and one including zero gives <strong>PLACEBO</strong>.</p></li>
+        </ol>
+      </section>
 
-    <section class="section band" id="faq">
-      <div class="wrap">
-        <div class="section-head center reveal">
-          <span class="eyebrow">FAQ</span>
-          <h2>Questions, answered</h2>
-        </div>
-        <div class="faq reveal">
-          <details open>
-            <summary>What is SkillCheck?</summary>
-            <div class="a">SkillCheck is an open-source CLI that measures whether an agent skill file actually improves task performance. It runs a controlled A/B experiment: tasks are solved with and without your skill, graded blind, and scored with a bootstrap confidence interval.</div>
-          </details>
-          <details>
-            <summary>How does SkillCheck test a skill?</summary>
-            <div class="a">SkillCheck reads your skill domain and generates fresh evaluation tasks. Each task runs with and without your skill injected. A separate grader model scores every output blind, producing an effect size, confidence interval, and a clear verdict: HELPS, PLACEBO, or HARMS.</div>
-          </details>
-          <details>
-            <summary>Which skill files can I check?</summary>
-            <div class="a">You can check any Markdown skill file including SKILL.md, AGENTS.md, or CLAUDE.md. Point SkillCheck directly at a single file or a project folder to pick your target skill file interactively.</div>
-          </details>
-          <details>
-            <summary>Do I need my own model API key?</summary>
-            <div class="a">For a hosted model, use your own API key from OpenAI, Anthropic, Gemini, Groq, Mistral, OpenRouter, or NVIDIA NIM. Any usage charges come directly from your provider. You can also run with a local model through Ollama, LM Studio, or vLLM.</div>
-          </details>
-          <details>
-            <summary>What does a PLACEBO verdict mean?</summary>
-            <div class="a">A PLACEBO verdict means the confidence interval for the skill effect overlaps zero. There is no statistically measurable performance improvement, meaning you are consuming extra tokens without proving any tangible benefit to model outputs.</div>
-          </details>
-          <details>
-            <summary>Is SkillCheck open source?</summary>
-            <div class="a">Yes. The SkillCheck CLI, evaluation framework, benchmark methodology, and website are open-source under the MIT license. You can inspect the codebase and contribute on GitHub at <a href="https://github.com/sx4im/skillcheck" rel="noopener">github.com/sx4im/skillcheck</a>.</div>
-          </details>
-        </div>
-      </div>
-    </section>
-
-    <section class="section cta-band" id="install">
-      <div class="wrap reveal">
-        <h2>Stop shipping placebo skills</h2>
-        <p>Install with Node.js 20 or later. The demo shows a sample result using a built-in example.</p>
-        <div style="margin-top:34px; max-width:560px; margin-left:auto; margin-right:auto; text-align:left">
-          <button class="copy btn-text" data-copy="installCode">Copy install commands</button>
-          <div class="code" id="installCode">npm i -g @sx4im/skillcheck
-skillcheck demo</div>
-        </div>
-        <p>Use <code>skillcheck setup</code> to connect a provider or local model. Then run <code>skillcheck check ./SKILL.md</code> from the folder that contains your skill.</p>
-      </div>
-    </section>
-
-    <div class="stripe" aria-hidden="true"></div>
-    <footer class="footer">
-      <div class="wrap">
-        <div class="cols">
+      <section class="band" id="install">
+        <div class="wrap split">
           <div>
-            <a class="brand" href="/" aria-label="SkillCheck home">
-              <span class="mark" aria-hidden="true">
-                <svg width="24" height="18" viewBox="0 0 52 38" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <defs>
-                    <linearGradient id="gft-a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#3b82f6"/></linearGradient>
-                    <linearGradient id="gft-b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b82f6"/><stop offset="1" stop-color="#6366f1"/></linearGradient>
-                  </defs>
-                  <path d="M9 0h13l-9 38H0L9 0Z" fill="url(#gft-a)"/>
-                  <path d="M27 0h13l-9 38H18L27 0Z" fill="url(#gft-b)"/>
-                </svg>
-              </span>
-              SkillCheck
-            </a>
-            <p class="footer-tagline">A/B testing for agent skills. Know whether your SKILL.md helps, hurts, or does nothing.</p>
+            <h2>Test your own skill</h2>
+            <p>Install the free, open-source CLI with Node.js 20 or later. Choose a provider or a local model during setup.</p>
+            <a class="link" href="/guides/test-skill-md/">Try a five-task SKILL.md example <span class="icon right" aria-hidden="true"></span></a>
           </div>
-          <div>
-            <h2>Product</h2>
-            <div class="stack">
-              <a href="#how">How it works</a>
-              <a href="#result">The result</a>
-              <a href="#pricing">Pricing</a>
-            </div>
-          </div>
-          <div>
-            <h2>Resources</h2>
-            <div class="stack">
-              <a href="https://github.com/sx4im/skillcheck" rel="noopener">GitHub</a>
-              <a href="https://github.com/sx4im/skillcheck/blob/main/METHODOLOGY.md" rel="noopener">Methodology</a>
-              <a href="https://github.com/sx4im/skillcheck/blob/main/CHANGELOG.md" rel="noopener">Changelog</a>
-              <a href="https://www.npmjs.com/package/@sx4im/skillcheck" rel="noopener">npm package</a>
-            </div>
-          </div>
-          <div>
-            <h2>Get started</h2>
-            <div class="stack">
-              <a href="#install">Install the CLI</a>
-              <a href="#faq">FAQ</a>
-            </div>
+          <div class="commands">
+            <div class="command"><code id="installCode">npm i -g @sx4im/skillcheck</code><button class="copy" data-copy="installCode" aria-label="Copy install command"></button></div>
+            <div class="command"><code id="setupCode">skillcheck setup</code><button class="copy" data-copy="setupCode" aria-label="Copy setup command"></button></div>
+            <div class="command"><code id="checkCode">skillcheck check ./SKILL.md <span>--tasks 5</span> <span>--output result.json</span></code><button class="copy" data-copy="checkCode" aria-label="Copy check command"></button></div>
+            <p>Open <code>result.json</code> in the <a href="#leaderboard">report viewer</a> to review the run.</p>
           </div>
         </div>
-        <div class="legal">
-          <span>© <span id="year"></span> SkillCheck. MIT licensed.</span>
-          <span>Built on the <a href="https://www.npmjs.com/package/@sx4im/skillcheck" rel="noopener">@sx4im/skillcheck</a> CLI.</span>
+      </section>
+
+      <section class="wrap split" id="badge">
+        <div>
+          <h2>SkillCheck Verified</h2>
+          <p>Show how your skill performed. The badge in your README links to a summary of both runs.</p>
+          <img src="/assets/verified.svg" width="164" height="26" alt="Example SkillCheck Verified badge" />
         </div>
+        <div class="commands">
+          <div class="command"><code id="badgeCode">skillcheck verify result.json --badge</code><button class="copy" data-copy="badgeCode" aria-label="Copy verification command"></button></div>
+          <p>Start with a HELPS result on at least five distinct prompts. The CLI reruns every task on the same models, so provider charges may apply. A second HELPS result within the original interval earns the badge.</p>
+          <p>Review and commit the SVG and summary in <code>result.verified/</code>, then paste <code>badge.markdown</code> into your README. This self-check covers only the tested version, tasks and models.</p>
+        </div>
+      </section>
+
+      <section class="band" id="faq">
+        <div class="wrap split">
+          <h2>Common questions</h2>
+          <div class="faq">
+            <details name="faq" open>
+              <summary>Which skill files can I check?</summary>
+              <p>SkillCheck reads SKILL.md, AGENTS.md, CLAUDE.md, .cursorrules, and other .md or .mdc files. Run <code>skillcheck</code> to browse your project, or pass a path directly with <code>skillcheck check ./SKILL.md</code>.</p>
+            </details>
+            <details name="faq" id="pricing">
+              <summary>What does an evaluation cost?</summary>
+              <p>The CLI is free under the MIT license. Your provider bills for calls to OpenAI, Anthropic, Gemini, Groq, Mistral, OpenRouter, or NVIDIA NIM. You can also use a local server such as Ollama, LM Studio, or vLLM.</p>
+            </details>
+            <details name="faq">
+              <summary>Where does my data go?</summary>
+              <p>The CLI sends evaluation inputs to your configured model provider. The viewer reads JSON in this browser tab. It never uploads reports, asks for credentials or calls a model. Clear files or reload to return to the benchmarks.</p>
+            </details>
+            <details name="faq">
+              <summary>What does PLACEBO mean?</summary>
+              <p>The interval includes zero, so this run cannot establish a benefit or harm. Try more distinct, representative tasks. Running the same few tasks repeatedly can give a misleading sense of certainty.</p>
+            </details>
+            <details name="faq">
+              <summary>Can I check whether my agent will use the skill?</summary>
+              <p>Run <code>skillcheck route ./SKILL.md</code> to see which requests trigger your skill and where it fires by mistake. Then use <code>skillcheck check ./SKILL.md</code> to measure whether the instructions improve the answers.</p>
+            </details>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <div class="footer-brand">
+        <a class="brand" href="#top" aria-label="SkillCheck home">
+          <img src="/assets/favicon.svg" width="22" height="22" alt="" />SkillCheck
+        </a>
+        <a href="https://github.com/sx4im/skillcheck/blob/main/LICENSE">MIT license</a>
       </div>
+      <div class="footer-links">
+        <h3>Resources</h3>
+        <a href="/guides/test-skill-md/">Example suite</a>
+        <a href="https://www.npmjs.com/package/@sx4im/skillcheck">npm package</a>
+        <a href="#faq">FAQ</a>
+      </div>
+      <div class="footer-links">
+        <h3>Community</h3>
+        <a href="https://github.com/sx4im/skillcheck">GitHub</a>
+        <a href="https://github.com/sx4im/skillcheck/releases">Releases</a>
+        <a href="https://github.com/sx4im/skillcheck/blob/main/CONTRIBUTING.md">Contribute</a>
+      </div>
+      <a class="back-top" href="#top" aria-label="Back to top"><span class="icon down" aria-hidden="true"></span></a>
     </footer>
 
-    <script type="module" src="/assets/smooth-scroll.js"></script>
-    <script type="module" src="/assets/bg.js"></script>
+    <dialog id="report" aria-labelledby="report-name">
+      <div id="report-header" class="dialog-header">
+        <h2 id="report-name"></h2>
+        <button id="close" class="close" aria-label="Close report" autofocus></button>
+      </div>
+      <div class="dialog-body" id="report-body"></div>
+    </dialog>
     <script type="module" src="/assets/landing.js"></script>
   </body>
 </html>

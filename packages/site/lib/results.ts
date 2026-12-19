@@ -1,89 +1,49 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { readFile, readdir } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
-// Must stay byte-identical to slugify in packages/cli/src/hash.ts.
-function slugify(value: string): string {
-  return value
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
-}
-// Mirror of the CLI's EvalResult (packages/cli/src/eval.ts) plus the fields
-// the leaderboard adds when loading. Turbopack cannot import across packages
-// (value or type) — when the result JSON shape changes in eval.ts, update
-// this to match.
-export interface LeaderboardResult {
+import { listJsonFiles, resultId, resultKey } from '../../cli/src/core/results';
+import type { EvalResult } from '../../cli/src/core/pipeline/eval';
+import type { RotReport, RotSkillReport } from '../../cli/src/rot';
+
+// Retain the old per-arm names for archived results.
+type PublishedTask = Partial<EvalResult['tasks'][number]> & {
+  arm_a_pass_rate?: number;
+  arm_b_pass_rate?: number;
+};
+
+export interface LeaderboardResult extends Pick<EvalResult, 'skill' | 'config' | 'result' | 'low_sample' | 'run_date'> {
   id: string;
   filePath: string;
   rot?: RotSkillReport;
-  skill: {
-    name: string;
-    source: string;
-    format: string;
-    commit_hash: string;
-    domain: string;
-    tool_dependent?: boolean;
-  };
-  config: {
-    runner_model: string;
-    runner_version?: string;
-    grader_model: string;
-    generator_model: string;
-    trials: number;
-    tasks: number;
-    mode: string;
-    difficulty?: string;
-  };
-  result: {
-    effect_pp: number;
-    ci_pp: [number, number];
-    verdict: 'helps' | 'placebo' | 'harms';
-    with_skill_pass: number;
-    no_skill_pass: number;
-    token_overhead: number;
-    value_per_1k_tokens: number;
-    low_sample?: boolean;
-  };
-  low_sample?: boolean;
-  tasks: Array<{
-    id: string;
-    prompt: string;
-    criterion_type: string;
-    criterion: string;
-    with_skill_pass_rate?: number;
-    no_skill_pass_rate?: number;
-    arm_a_pass_rate?: number;
-    arm_b_pass_rate?: number;
-  }>;
-  reproducibility: {
-    task_suite_path: string;
-    transcript_hashes: string[];
-  };
-  run_date: string;
+  tasks: PublishedTask[];
+  reproducibility: { task_suite_path: string; transcript_hashes: string[] };
 }
 
-export interface RotHistoryEntry {
-  result_id: string;
-  file_path: string;
-  runner_model: string;
-  runner_version: string;
-  run_date: string;
-  effect_pp: number;
-  ci_pp: [number, number];
-  verdict: 'helps' | 'placebo' | 'harms';
+export interface LeaderboardRow {
+  id: string;
+  name: string;
+  domain: string;
+  source: string;
+  model: string;
+  date: string;
+  verdict: EvalResult['result']['verdict'];
+  effect: number;
+  interval: [number, number];
+  tokens: number;
+  value: number;
+  smallSample: boolean;
+  rot: string;
 }
 
-export interface RotSkillReport {
-  key: string;
-  status: 'new' | 'stable' | 'rot';
-  latest: RotHistoryEntry;
-  changed_from?: RotHistoryEntry;
-  history: RotHistoryEntry[];
-}
-
-interface RotReport {
-  skills: RotSkillReport[];
+// Keep prompts, explanations and transcripts out of the client-side table.
+export function leaderboardRow({ id, skill, config, result, run_date, rot, low_sample }: LeaderboardResult): LeaderboardRow {
+  return {
+    id, name: skill.name, domain: skill.domain, source: skill.source, model: config.runner_model, date: run_date,
+    verdict: result.verdict, effect: result.effect_pp, interval: result.ci_pp, tokens: result.token_overhead,
+    value: result.value_per_1k_tokens, smallSample: result.low_sample ?? low_sample ?? false,
+    rot: rot?.status ?? 'untracked'
+  };
 }
 
 function repoRoot(): string {
@@ -114,45 +74,26 @@ function rotReportPath(root: string): string {
   return configuredPath(root, process.env.SKILLCHECK_ROT_REPORT ?? 'results/rot/report.json');
 }
 
-function resultKey(result: Omit<LeaderboardResult, 'id' | 'filePath' | 'rot'>): string {
-  // Must match rot.ts resultKey — the string the rot report's `key` field is
-  // built with. The leaderboard build cannot import the CLI package.
-  return `${slugify(result.skill.name)}:${result.skill.commit_hash}:${result.config.difficulty ?? 'standard'}`;
-}
-
-// Recursive *.json walk, mirroring rot.ts listJsonFiles (kept local for the
-// same reason as resultKey above — no CLI import graph in the site build).
-async function listJsonFiles(dir: string): Promise<string[]> {
-  // results/ is git-ignored, so a fresh clone has none — an empty leaderboard,
-  // not a build crash.
-  let entries;
-  try {
-    entries = await readdir(dir, { withFileTypes: true });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return [];
-    }
-    throw error;
-  }
-  const files = await Promise.all(
-    entries.map(async (entry) => {
-      const fullPath = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        return listJsonFiles(fullPath);
-      }
-      return entry.isFile() && entry.name.endsWith('.json') ? [fullPath] : [];
-    })
-  );
-  return files.flat();
-}
-
 function isLeaderboardResult(value: unknown): value is Omit<LeaderboardResult, 'id' | 'filePath'> {
   const candidate = value as Partial<LeaderboardResult>;
-  return Boolean(candidate.skill?.name && candidate.result?.ci_pp && candidate.reproducibility?.task_suite_path);
+  return typeof candidate?.skill?.name === 'string' && typeof candidate.config?.runner_model === 'string'
+    && typeof candidate.skill.source === 'string' && typeof candidate.skill.commit_hash === 'string'
+    && typeof candidate.skill.domain === 'string' && typeof candidate.run_date === 'string'
+    && Array.isArray(candidate.result?.ci_pp) && candidate.result.ci_pp.length === 2
+    && candidate.result.ci_pp.every(Number.isFinite) && Number.isFinite(candidate.result.effect_pp)
+    && Number.isFinite(candidate.result.with_skill_pass) && Number.isFinite(candidate.result.no_skill_pass)
+    && Number.isFinite(candidate.result.token_overhead) && Number.isFinite(candidate.result.value_per_1k_tokens)
+    && ['helps', 'harms', 'placebo'].includes(candidate.result.verdict)
+    && Array.isArray(candidate.tasks) && candidate.tasks.every(task =>
+      typeof task?.id === 'string' && typeof task.prompt === 'string' && typeof task.criterion === 'string'
+      && Number.isFinite(task.with_skill_pass_rate ?? task.arm_a_pass_rate)
+      && Number.isFinite(task.no_skill_pass_rate ?? task.arm_b_pass_rate))
+    && typeof candidate.reproducibility?.task_suite_path === 'string'
+    && Array.isArray(candidate.reproducibility.transcript_hashes);
 }
 
 function isRotReport(value: unknown): value is RotReport {
-  return Array.isArray((value as RotReport).skills);
+  return Array.isArray((value as RotReport)?.skills);
 }
 
 async function loadRotByKey(root: string): Promise<Map<string, RotSkillReport>> {
@@ -186,7 +127,7 @@ export async function loadResults(): Promise<LeaderboardResult[]> {
     const relative = path.relative(root, file);
     results.push({
       ...parsed,
-      id: `${slugify(parsed.skill.name)}-${slugify(path.dirname(relative))}-${slugify(path.basename(relative, '.json'))}`,
+      id: resultId(parsed.skill.name, relative),
       filePath: relative,
       rot: rotByKey.get(resultKey(parsed))
     });

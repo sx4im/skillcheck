@@ -5,7 +5,7 @@ documented in the README — keep changes small and testable.
 
 ## Prerequisites
 
-- Node.js 20+
+- Node.js 26.15.1 LTS for development. If you use nvm, run `nvm install` from the repository root to use [.nvmrc](.nvmrc). The CLI also supports Node 20, 22 and 24.
 - npm
 
 ## Setup

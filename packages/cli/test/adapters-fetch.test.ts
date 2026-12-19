@@ -1,3 +1,4 @@
+import './mock-provider-fetch.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AnthropicClient } from '../src/providers/anthropic.js';
 import { GeminiClient } from '../src/providers/gemini.js';

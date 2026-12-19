@@ -1,15 +1,15 @@
-import { ValidationError } from '../../errors.js';
-import { readBoundedFile } from '../normalize/files.js';
 import type { LlmClient } from '../../providers/types.js';
-import type { NormalizedSkill } from '../types.js';
 import { JsonCache } from './cache.js';
-import { generateTasks, tasksArrayFrom } from './generate.js';
+import { generateTasks } from './generate.js';
+import { loadTaskSuite } from './suite.js';
 import { hashJson, writeJson } from './hash.js';
 import { gradeOutputs } from './grade.js';
 import { runTrials, trialJobs } from './run.js';
-import { scorePairedObservations, pairedObservations, satisfactionFromEffect } from './score.js';
+import { scorePairedObservations, pairedObservations, satisfactionFromEffect, type ScoreSummary } from './score.js';
 import { checkpointPath, clearCheckpoint, loadCheckpoint, saveCheckpoint } from './checkpoint.js';
-import type { GeneratedTask, GradedOutput, ProgressReporter, SkillFormat, TaskBreakdown, TaskDifficulty, TrialOutput } from '../types.js';
+import type { GeneratedTask, GradedOutput, NormalizedSkill, ProgressReporter, SkillFormat, TaskBreakdown, TaskDifficulty, TrialOutput } from '../types.js';
+
+export { parseTaskSuite, selectSuiteTasks } from './suite.js';
 
 export interface EvalOptions {
   inputPath: string;
@@ -108,63 +108,12 @@ function buildExplain(tasks: GeneratedTask[], graded: GradedOutput[]): { tasks: 
         no_skill_pass_rate: Number(noRate.toFixed(4)),
         delta_pp: delta,
         label: delta > 0 ? 'helped' : delta < 0 ? 'hurt' : 'no change',
-        // Show the sharpest contrast: when the skill helped here, surface a
-        // passing with-skill output against a failing without-skill one.
-        example_with: example(withSkill, delta > 0 ? true : undefined),
-        example_without: example(noSkill, delta > 0 ? false : undefined)
+        // Surface a contrasting pair in either direction when available.
+        example_with: example(withSkill, delta === 0 ? undefined : delta > 0),
+        example_without: example(noSkill, delta === 0 ? undefined : delta < 0)
       };
     })
   };
-}
-
-// Fail fast on malformed deterministic regex criteria. Without this, an
-// invalid `regex:`/`not_regex:` pattern in a hand-written task suite throws a
-// bare SyntaxError from deep inside gradeOutputs — after every runner call has
-// already been paid for — instead of a clear error naming the offending task
-// before the run starts.
-function validateDeterministicCriterion(id: string, criterion: string): void {
-  for (const prefix of ['regex:', 'not_regex:']) {
-    if (criterion.startsWith(prefix)) {
-      const pattern = criterion.slice(prefix.length);
-      try {
-        new RegExp(pattern, 's');
-      } catch (error) {
-        throw new ValidationError(
-          `Invalid regex in deterministic criterion of task ${id}: ${error instanceof Error ? error.message : String(error)}`
-        );
-      }
-    }
-  }
-}
-
-export function parseTaskSuite(text: string): GeneratedTask[] {
-  let tasks: unknown[];
-  try {
-    tasks = tasksArrayFrom(JSON.parse(text.replace(/^\uFEFF/, '')));
-  } catch (cause) {
-    throw new ValidationError('Task suite must be JSON with a tasks array.', { cause });
-  }
-  if (tasks.length > 500) throw new ValidationError('Task suite is limited to 500 tasks.');
-  const ids = new Set<string>();
-  return tasks.map((task, index) => {
-    if (!task || typeof task !== 'object' || Array.isArray(task)) {
-      throw new ValidationError('Task ' + (index + 1) + ' must be an object.');
-    }
-    const item = task as Record<string, unknown>;
-    const criterionType = item.criterionType ?? item.criterion_type ?? 'rubric';
-    if (criterionType !== 'rubric' && criterionType !== 'deterministic') {
-      throw new ValidationError('Unsupported criterion type in task ' + (index + 1));
-    }
-    const id = item.id ?? 't' + String(index + 1).padStart(3, '0');
-    const { criterion, prompt } = item;
-    if (typeof id !== 'string' || !id.trim() || ids.has(id) || typeof prompt !== 'string' || !prompt.trim() ||
-        typeof criterion !== 'string' || !criterion.trim()) {
-      throw new ValidationError('Task ' + (index + 1) + ' requires a unique string ID, prompt, and criterion.');
-    }
-    ids.add(id);
-    if (criterionType === 'deterministic') validateDeterministicCriterion(id, criterion);
-    return { id, prompt, criterionType, criterion };
-  });
 }
 
 // Threshold for small-sample honesty (fewer than 5 tasks produces elevated false-verdict rates when effects vary).
@@ -220,22 +169,19 @@ export interface EvalResult {
   run_date: string;
 }
 
-/**
- * Select tasks from an explicit --task-suite file. When the user hand-writes
- * a suite without passing --tasks, the whole suite is evaluated — silently
- * truncating to the command default would discard their work and widen the
- * confidence interval without explanation.
- */
-export function selectSuiteTasks(suite: GeneratedTask[], options: { tasks: number; tasksExplicit?: boolean; onWarning?: (message: string) => void }): GeneratedTask[] {
-  if (!options.tasksExplicit) {
-    return suite;
-  }
-  if (suite.length > options.tasks) {
-    options.onWarning?.(
-      `[skillcheck] warning: --task-suite has ${suite.length} tasks but --tasks=${options.tasks}; evaluating only the first ${options.tasks}.`
-    );
-  }
-  return suite.slice(0, options.tasks);
+export function summarizeScore(score: ScoreSummary, tokenOverhead: number, lowSample: boolean): EvalResult['result'] {
+  return {
+    effect_pp: score.effectPp,
+    mean_effect_pp: score.meanEffectPp,
+    satisfaction: satisfactionFromEffect(score.meanEffectPp),
+    ci_pp: score.ciPp,
+    verdict: score.verdict,
+    with_skill_pass: score.withSkillPass,
+    no_skill_pass: score.noSkillPass,
+    token_overhead: tokenOverhead,
+    value_per_1k_tokens: tokenOverhead === 0 ? 0 : Number((score.effectPp / (tokenOverhead / 1000)).toFixed(2)),
+    low_sample: lowSample
+  };
 }
 
 export interface PipelineModels {
@@ -258,51 +204,28 @@ export async function evaluateSkill(
   const trialKey = (taskId: string, trial: number, arm: string) => `${taskId}:${trial}:${arm}`;
   const effectiveDifficulty: TaskDifficulty = options.difficulty ?? 'standard';
 
-  // A checkpoint is reusable when the skill, trial count, difficulty, and all models match
-  // and its stored task hash is intact. A model or difficulty change silently reusing stale
-  // outputs would corrupt the comparison.
-  const existingCp = options.resume ? await loadCheckpoint(cpFile) : null;
-  const checkpointUsable =
-    existingCp !== null &&
-    existingCp.skillHash === skill.versionHash &&
-    existingCp.trials === options.trials &&
-    existingCp.difficulty === effectiveDifficulty &&
-    existingCp.runnerModel === (config.runnerModel ?? '') &&
-    existingCp.graderModel === (config.graderModel ?? '') &&
-    existingCp.generatorModel === (config.generatorModel ?? '') &&
-    existingCp.tasks.length > 0 &&
-    existingCp.taskSuiteHash === hashJson({ skill: skill.versionHash, tasks: existingCp.tasks });
+  // The requested count can differ from the delivered count on short batches.
+  // Bind generated checkpoints to the request, never to an unrelated file suite.
+  const generation = { domain: skill.domain, count: options.tasks, difficulty: effectiveDifficulty };
+  const generationHash = options.taskSuite ? undefined : hashJson(generation);
+  const saved = options.resume ? await loadCheckpoint(cpFile) : null;
+  const compatible = saved &&
+    saved.skillHash === skill.versionHash &&
+    saved.trials === options.trials &&
+    saved.difficulty === effectiveDifficulty &&
+    saved.runnerModel === config.runnerModel &&
+    saved.graderModel === config.graderModel &&
+    saved.generatorModel === config.generatorModel &&
+    saved.generationHash === generationHash &&
+    saved.tasks.length > 0 &&
+    saved.taskSuiteHash === hashJson({ skill: skill.versionHash, tasks: saved.tasks });
 
-  let tasks: GeneratedTask[];
-  let outputs: TrialOutput[] = [];
-  if (existingCp && checkpointUsable) {
-    if (options.taskSuite) {
-      // Explicit suite: re-parse the file so edits are picked up. When the
-      // parsed suite still matches the stored hash, its completed outputs are
-      // reused; a changed file starts a fresh run instead.
-      const suiteTasks = selectSuiteTasks(parseTaskSuite(await readBoundedFile(options.taskSuite)), options);
-      if (existingCp.taskSuiteHash === hashJson({ skill: skill.versionHash, tasks: suiteTasks })) {
-        tasks = suiteTasks;
-        outputs = existingCp.completedOutputs;
-      } else {
-        tasks = suiteTasks;
-      }
-    } else {
-      // Generated tasks: reuse the stored tasks verbatim. Asking the generator
-      // for a fresh set would produce different tasks, the suite hash would
-      // never match, and resume would silently restart (and re-bill) from zero.
-      tasks = existingCp.tasks;
-      outputs = existingCp.completedOutputs;
-    }
-  } else {
-    tasks = options.taskSuite
-      ? selectSuiteTasks(parseTaskSuite(await readBoundedFile(options.taskSuite)), options)
-      : await generateTasks({ domain: skill.domain, count: options.tasks, difficulty: options.difficulty }, config, client, cache);
-  }
-  if (tasks.length === 0) {
-    throw new ValidationError('No evaluation tasks available — the task suite is empty.');
-  }
+  // Always read an explicit suite again so edits invalidate old trials.
+  const tasks = options.taskSuite
+    ? await loadTaskSuite(options.taskSuite, options)
+    : compatible ? saved.tasks : await generateTasks(generation, config, client, cache);
   const taskSuiteHash = hashJson({ skill: skill.versionHash, tasks });
+  const outputs = compatible && saved.taskSuiteHash === taskSuiteHash ? saved.completedOutputs : [];
   const shouldSaveArtifacts = options.saveArtifacts ?? true;
   const taskSuitePath = options.taskSuite ?? (shouldSaveArtifacts ? `results/tasks/${taskSuiteHash}.json` : undefined);
   if (!options.taskSuite && taskSuitePath) {
@@ -331,11 +254,12 @@ export async function evaluateSkill(
       {
         skillHash: skill.versionHash,
         taskSuiteHash,
+        generationHash,
         trials: options.trials,
         difficulty: effectiveDifficulty,
-        runnerModel: config.runnerModel ?? '',
-        graderModel: config.graderModel ?? '',
-        generatorModel: config.generatorModel ?? '',
+        runnerModel: config.runnerModel,
+        graderModel: config.graderModel,
+        generatorModel: config.generatorModel,
         tasks,
         completedOutputs: orderedSoFar,
         updatedAt: new Date().toISOString()
@@ -370,10 +294,6 @@ export async function evaluateSkill(
   const withSkillTokens = graded.filter((item) => item.arm === 'with_skill').map((item) => item.promptTokens);
   const noSkillTokens = graded.filter((item) => item.arm === 'no_skill').map((item) => item.promptTokens);
   const tokenOverhead = Math.max(0, Math.round(mean(withSkillTokens) - mean(noSkillTokens)));
-  const valuePer1kTokens = tokenOverhead === 0 ? 0 : Number((score.effectPp / (tokenOverhead / 1000)).toFixed(2));
-  // 0–100 quality score: 50 = no effect. Built from the bootstrap mean effect so
-  // it varies smoothly rather than snapping to coarse multiples of the sample step.
-  const satisfaction = satisfactionFromEffect(score.meanEffectPp);
   const runDate = new Date().toISOString().slice(0, 10);
   const isLowSample = tasks.length < LOW_SAMPLE_TASK_THRESHOLD;
   if (isLowSample) {
@@ -401,18 +321,7 @@ export async function evaluateSkill(
       mode: 'forced',
       difficulty: effectiveDifficulty
     },
-    result: {
-      effect_pp: score.effectPp,
-      mean_effect_pp: score.meanEffectPp,
-      satisfaction,
-      ci_pp: score.ciPp,
-      verdict: score.verdict,
-      with_skill_pass: score.withSkillPass,
-      no_skill_pass: score.noSkillPass,
-      token_overhead: tokenOverhead,
-      value_per_1k_tokens: valuePer1kTokens,
-      low_sample: isLowSample
-    },
+    result: summarizeScore(score, tokenOverhead, isLowSample),
     low_sample: isLowSample,
     tasks: breakdowns,
     ...(options.explain ? { explain: buildExplain(tasks, graded) } : {}),

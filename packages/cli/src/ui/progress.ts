@@ -75,6 +75,9 @@ export function startProgress(): ProgressController {
     };
   }
 
+  const finishLine = (line: string) => {
+    stream.write(`\r\x1b[2K${truncateDisplay(line, terminalColumns(stream) - 1)}\n`);
+  };
   let frame = 0;
   const render = () => {
     const spinner = epaint.accent(SPINNER_FRAMES[frame % SPINNER_FRAMES.length]!);
@@ -136,7 +139,7 @@ export function startProgress(): ProgressController {
       if (event.phase !== current.phase) {
         const now = Date.now();
         if (current.phase !== 'scoring') {
-          stream.write(`\r\x1b[2K${doneLine(current, now - phaseStartedAt)}\n`);
+          finishLine(doneLine(current, now - phaseStartedAt));
         }
         phaseStartedAt = now;
       }
@@ -145,13 +148,14 @@ export function startProgress(): ProgressController {
     },
     finish: () => {
       if (!settle()) return;
-      stream.write(`\r\x1b[2K${epaint.ok(SYM.tick)} ${epaint.bold('Analysis complete')} ${epaint.dim(`${SYM.dot} ${formatElapsed(Date.now() - startedAt)}`)}\n\x1b[?25h`);
+      finishLine(`${epaint.ok(SYM.tick)} ${epaint.bold('Analysis complete')} ${epaint.dim(`${SYM.dot} ${formatElapsed(Date.now() - startedAt)}`)}`);
+      stream.write('\x1b[?25h');
     },
     fail: () => {
       if (!settle()) return;
-      stream.write(
-        `\r\x1b[2K${epaint.err(SYM.cross)} ${epaint.dim(`Stopped while ${PHASE_LABELS[current.phase].active.toLowerCase()} ${SYM.dot} ${formatElapsed(Date.now() - startedAt)}`)}\n\x1b[?25h`
-      );
+      const phase = PHASE_LABELS[current.phase].active.toLowerCase();
+      finishLine(`${epaint.err(SYM.cross)} ${epaint.dim(`Stopped while ${phase} ${SYM.dot} ${formatElapsed(Date.now() - startedAt)}`)}`);
+      stream.write('\x1b[?25h');
     }
   };
 }

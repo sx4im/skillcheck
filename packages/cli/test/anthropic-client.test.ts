@@ -1,3 +1,4 @@
+import './mock-provider-fetch.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AnthropicClient } from '../src/providers/anthropic.js';
 

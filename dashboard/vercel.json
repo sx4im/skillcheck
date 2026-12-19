@@ -11,7 +11,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'none'; script-src 'self' 'sha256-/x7W7R75k8Roq0WaVRQX9blP4OufE5xbAdzklGxsgpw=' 'sha256-PSAWFccoPAHyL6cEZffH82JTsHsfqCyga7ZWhd+5LOg=' 'sha256-A4CAboQdpQda9HPTTJB+TgcmQBdqtNEcBARKPX38f90=' 'sha256-eOAxa7qqGrZLrjnODt10r+bWszLZS5J2Zl3hv1Yxulg='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'"
+          "value": "default-src 'none'; script-src 'self' 'sha256-SYTXbkseyFQiTOYOBQlNnnIUslhij2PzQYOqma7Wex4='; style-src 'self'; font-src 'self'; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'"
         },
         {
           "key": "Strict-Transport-Security",

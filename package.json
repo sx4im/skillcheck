@@ -1,6 +1,6 @@
 {
   "name": "@sx4im/skillcheck",
-  "version": "15.0.1",
+  "version": "16.0.0",
   "description": "Controlled A/B testing for AI agent skills, .cursorrules, CLAUDE.md, and system prompts: blind grading, bootstrap confidence intervals, and HELPS/PLACEBO/HARMS effect size measurement.",
   "type": "module",
   "license": "MIT",
@@ -47,11 +47,15 @@
   "bin": {
     "skillcheck": "dist/bin/skillcheck.js"
   },
+  "imports": {
+    "#verified-badge": "./dashboard/assets/verified.svg"
+  },
   "publishConfig": {
     "access": "public"
   },
   "files": [
     "dist",
+    "dashboard/assets/verified.svg",
     "README.md",
     "METHODOLOGY.md",
     "SECURITY.md",
@@ -72,6 +76,7 @@
   },
   "dependencies": {
     "dotenv": "^18.0.4",
+    "string-width": "^8.3.0",
     "undici": "^6.29.1",
     "yaml": "^2.9.1"
   },

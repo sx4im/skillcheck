@@ -1,0 +1,38 @@
+[
+  {
+    "id": "waterfall",
+    "prompt": "A React route awaits two independent queries in series and scans an array for repeated membership checks. According to Vercel’s React best practices, which category takes priority? A. Run the queries in parallel. B. Replace the scans with a Set. Return only A or B.",
+    "criterionType": "deterministic",
+    "criterion": "regex:^\\s*A\\s*$"
+  },
+  {
+    "id": "analytics",
+    "prompt": "A Next.js PR both delays analytics until after hydration and deduplicates server data with React.cache. According to Vercel’s React best practices, which change has the higher impact tier? A. Per-request deduplication. B. Delaying analytics. Return only A or B.",
+    "criterionType": "deterministic",
+    "criterion": "regex:^\\s*B\\s*$"
+  },
+  {
+    "id": "request-cache",
+    "prompt": "A team can fix redundant browser requests with SWR or deduplicate server work with React.cache. Which has the higher impact tier in Vercel’s React best practices? A. SWR. B. React.cache. Return only A or B.",
+    "criterionType": "deterministic",
+    "criterion": "regex:^\\s*B\\s*$"
+  },
+  {
+    "id": "chunk",
+    "prompt": "A large editor loads even on pages where its modal stays closed. Which fix addresses the bundle issue directly? A. Load it with next/dynamic on demand. B. Wrap it in React.memo. Return only A or B.",
+    "criterionType": "deterministic",
+    "criterion": "regex:^\\s*A\\s*$"
+  },
+  {
+    "id": "server-data",
+    "prompt": "A server component passes unused fields to the client and a client component recreates its static JSX. Which has the higher impact tier according to Vercel’s React best practices? A. Minimize serialized props. B. Hoist static JSX. Return only A or B.",
+    "criterionType": "deterministic",
+    "criterion": "regex:^\\s*A\\s*$"
+  },
+  {
+    "id": "preload",
+    "prompt": "A navigation menu can preload its chunk on focus or cache repeated property lookups inside a loop. Which is higher impact according to Vercel’s React best practices? A. Cache lookups. B. Preload on focus. Return only A or B.",
+    "criterionType": "deterministic",
+    "criterion": "regex:^\\s*B\\s*$"
+  }
+]

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderInspectorScreen } from '../src/ui/inspector.js';
+import { visibleWidth } from '../src/ui/theme.js';
 import type { EvalResult } from '../src/eval.js';
 
 describe('Skillcheck Lens terminal inspector', () => {
@@ -77,5 +78,20 @@ describe('Skillcheck Lens terminal inspector', () => {
     expect(content).toContain('Task 2');
     expect(content).toContain('Sanitize HTML input');
     expect(content).toContain('Escapes script tags');
+  });
+
+  it.each([[31, 11], [50, 16], [105, 28]])('pages long tasks inside %i columns and %i rows', (width, height) => {
+    const result = {
+      ...sampleResult,
+      tasks: Array.from({ length: 50 }, (_, index) => ({
+        ...sampleResult.tasks[0]!, id: String(index), prompt: '測試'.repeat(300) + '\nend', criterion: 'last criterion'
+      }))
+    };
+    const lines = renderInspectorScreen(result, 49, width, height);
+    expect(lines).toHaveLength(height);
+    expect(lines.every((line) => visibleWidth(line) <= width && !line.includes('\n'))).toBe(true);
+    expect(lines.join('')).toContain('Task 50/50');
+    expect(lines.at(-1)).toContain('←→');
+    expect(renderInspectorScreen(result, 49, width, height, 999).join('')).toContain('last criterion');
   });
 });

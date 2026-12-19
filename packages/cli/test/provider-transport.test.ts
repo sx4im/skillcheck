@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { once } from 'node:events';
+import { Response } from 'undici';
 import { describe, expect, it, vi } from 'vitest';
 import { providerFetch, readProviderBody } from '../src/providers/transport.js';
 

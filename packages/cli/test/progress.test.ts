@@ -48,6 +48,23 @@ describe('progress telemetry', () => {
     }
   });
 
+  it.each(['finish', 'fail'] as const)('fits completed rows at 20 columns on %s', (settle) => {
+    const { columns, isTTY } = process.stderr;
+    const write = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    Object.assign(process.stderr, { columns: 20, isTTY: true });
+    const progress = startProgress();
+    try {
+      progress.update({ phase: 'running', completed: 10, total: 10 });
+      progress.update({ phase: 'grading' });
+      progress[settle]();
+      for (const [line] of write.mock.calls) expect(visibleWidth(String(line).trim())).toBeLessThan(20);
+    } finally {
+      progress.fail();
+      write.mockRestore();
+      Object.assign(process.stderr, { columns, isTTY });
+    }
+  });
+
   it.each([true, false])('ignores late telemetry and duplicate settlement after failure (TTY %s)', (isTTY) => {
     const previous = process.stderr.isTTY;
     const write = vi.spyOn(process.stderr, 'write').mockReturnValue(true);

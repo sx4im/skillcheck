@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
+import { effect, percent } from '../../../lib/format';
 import { loadResult, loadResults } from '../../../lib/results';
 
 export async function generateStaticParams() {
@@ -21,16 +22,17 @@ export default async function SkillDetailPage({ params }: { params: Promise<{ id
 
   return (
     <main className="shell">
-      <p className="eyebrow"><Link href="/">leaderboard</Link> / {result.result.verdict}</p>
-      <section className="hero">
+      <p className={result.result.verdict}><Link href="/">All results</Link> / {result.result.verdict}</p>
+      <header>
         <h1>{result.skill.name}</h1>
-        <p className="lede">{result.skill.domain}</p>
-      </section>
+        <p>{result.skill.domain}</p>
+        {(result.result.low_sample ?? result.low_sample) && <p className="placebo">Small sample. Test more distinct tasks before drawing conclusions.</p>}
+      </header>
       <section className="grid">
-        <div className="stat"><strong>{result.result.effect_pp} pp</strong>effect [{result.result.ci_pp.join(', ')}]</div>
-        <div className="stat"><strong>{result.result.with_skill_pass}</strong>with-skill pass</div>
-        <div className="stat"><strong>{result.result.no_skill_pass}</strong>no-skill pass</div>
-        <div className="stat"><strong>{result.result.value_per_1k_tokens}</strong>value / 1k tokens</div>
+        <div><strong>{effect(result.result.effect_pp)}</strong>95% CI [{result.result.ci_pp.join(', ')}]</div>
+        <div><strong>{percent(result.result.with_skill_pass)}</strong>With skill</div>
+        <div><strong>{percent(result.result.no_skill_pass)}</strong>Without skill</div>
+        <div><strong>{result.result.value_per_1k_tokens}</strong>Value / 1k tokens</div>
       </section>
       <section className="panel">
         <h2>Reproducibility</h2>
@@ -41,8 +43,8 @@ export default async function SkillDetailPage({ params }: { params: Promise<{ id
         <p><strong>Grader:</strong> <code>{result.config.grader_model}</code></p>
         <p><strong>Generator:</strong> <code>{result.config.generator_model}</code></p>
       </section>
-      <section className="panel">
-        <h2>Task Suite</h2>
+      <section className="panel table-scroll" tabIndex={0} aria-label="Task detail">
+        <h2>Tasks</h2>
         <table>
           <thead>
             <tr>
@@ -59,15 +61,15 @@ export default async function SkillDetailPage({ params }: { params: Promise<{ id
                 <td>{task.id}</td>
                 <td>{task.prompt}</td>
                 <td>{task.criterion}</td>
-                <td>{task.with_skill_pass_rate ?? task.arm_a_pass_rate}</td>
-                <td>{task.no_skill_pass_rate ?? task.arm_b_pass_rate}</td>
+                <td>{percent(task.with_skill_pass_rate ?? task.arm_a_pass_rate)}</td>
+                <td>{percent(task.no_skill_pass_rate ?? task.arm_b_pass_rate)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </section>
-      <section className="panel">
-        <h2>Rot Timeline</h2>
+      <section className="panel table-scroll" tabIndex={0} aria-label="Rot history">
+        <h2>Rot history</h2>
         {result.rot ? (
           <table>
             <thead>
@@ -99,7 +101,7 @@ export default async function SkillDetailPage({ params }: { params: Promise<{ id
         ) : null}
       </section>
       <section className="panel">
-        <h2>Transcript Hashes</h2>
+        <h2>Transcript hashes</h2>
         <pre>{result.reproducibility.transcript_hashes.join('\n')}</pre>
       </section>
     </main>

@@ -6,6 +6,18 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [16.0.0] - 2026-12-19
+
+- **Breaking change for automation.** Supply `--models` when running `matrix` or `compare` outside a terminal or with `--json`. For example, use `skillcheck matrix ./SKILL.md --models model-a,model-b --json` with two IDs from your provider. Interactive runs can choose models from the provider’s live list.
+- Compare runners on a shared task suite and grader. Use `--task-suite` to repeat a comparison.
+- Generate a repository badge and public evidence summary with `verify --badge` after a successful full verification.
+- Improve terminal layouts on narrow screens, show paired trial progress and preserve repeated trials across interrupted evaluations.
+- Accept a leading UTF-8 byte order mark in task suites (#155). Retry compatible requests when providers explicitly reject a sampling or token parameter (#153).
+- Inspect local JSON and measured examples from three public skills on the website. The offline CLI demo remains simulated.
+- Use Node.js 26.15.1 LTS for development and packaging. Keep compatibility checks on Node 20, 22 and 24.
+
+## [15.0.1] - 2026-11-30
+
 - SkillCheck connects directly to your model provider or compatible local server. If you used a SkillCheck Cloud key, run `skillcheck setup` with a provider key instead.
 - The website no longer requires an account. The hosted proxy, key issuance, usage quotas, and checkout have been removed.
 - Blind grading includes the original task and isolates its cache by task prompt. Generated tasks include the evidence needed for text-only evaluation.
@@ -240,6 +252,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Recalibrated effort-level time estimates to observed `gpt-oss-120b` runs.
 
+[Unreleased]: https://github.com/sx4im/skillcheck/compare/v16.0.0...HEAD
+[16.0.0]: https://github.com/sx4im/skillcheck/compare/v15.0.1...v16.0.0
+[15.0.1]: https://github.com/sx4im/skillcheck/compare/v0.14.0...v15.0.1
 [0.14.0]: https://github.com/sx4im/skillcheck/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/sx4im/skillcheck/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/sx4im/skillcheck/compare/v0.11.0...v0.13.0

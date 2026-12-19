@@ -1,6 +1,6 @@
 import { lookup } from 'node:dns';
 import type { LookupFunction } from 'node:net';
-import { Agent } from 'undici';
+import { Agent, fetch, type RequestInit, type Response } from 'undici';
 import { isBlockedAddress, isLoopback, validateEndpoint } from '../core/security/endpoint.js';
 import { ConfigError, ProviderResponseError } from '../errors.js';
 
@@ -18,6 +18,8 @@ const safeLookup: LookupFunction = (hostname, options, callback) => {
   });
 };
 
+// Keep fetch and its dispatcher on the same Undici version. Node's built-in
+// fetch can reject a dispatcher from a different major before sending the request.
 const dispatcher = new Agent({ connect: { lookup: safeLookup } });
 
 export async function providerFetch(input: string, init: RequestInit): Promise<Response> {

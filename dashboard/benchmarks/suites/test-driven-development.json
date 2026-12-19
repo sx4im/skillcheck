@@ -1,0 +1,38 @@
+[
+  {
+    "id": "reference",
+    "prompt": "Under strict test-driven development, a developer wrote a new feature first by mistake. A. Keep it in a scratch file for reference while writing tests. B. Delete the implementation and start again with a failing test. Return only A or B.",
+    "criterionType": "deterministic",
+    "criterion": "regex:^\\s*B\\s*$"
+  },
+  {
+    "id": "wrong-red",
+    "prompt": "A new regression test stops on an import error before reaching the failing assertion. Under strict TDD, what comes next? A. Fix the test setup and observe the intended failure. B. Implement the bug fix now that the run is red. Return only A or B.",
+    "criterionType": "deterministic",
+    "criterion": "regex:^\\s*A\\s*$"
+  },
+  {
+    "id": "scope",
+    "prompt": "Under strict TDD, your changed file’s tests are green. What check is needed before declaring the change green? A. Checking just the touched file suffices. B. Run the project suite and address regressions. Return only A or B.",
+    "criterionType": "deterministic",
+    "criterion": "regex:^\\s*B\\s*$"
+  },
+  {
+    "id": "exception",
+    "prompt": "You are about to write a throwaway prototype under strict TDD. A. Agree with your human partner before skipping tests. B. Automatically exempt it because it is disposable. Return only A or B.",
+    "criterionType": "deterministic",
+    "criterion": "regex:^\\s*A\\s*$"
+  },
+  {
+    "id": "unexpected-green",
+    "prompt": "Under strict TDD, a regression test passes before the fix. A. Reproduce the actual failure with a corrected test. B. Treat this as the green step and refactor. Return only A or B.",
+    "criterionType": "deterministic",
+    "criterion": "regex:^\\s*A\\s*$"
+  },
+  {
+    "id": "mock",
+    "prompt": "Under strict TDD, how should you implement a helper needed only for test cleanup? A. Add a test-only method to the production class. B. Put the helper in test utilities. Return only A or B.",
+    "criterionType": "deterministic",
+    "criterion": "regex:^\\s*B\\s*$"
+  }
+]

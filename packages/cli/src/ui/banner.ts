@@ -89,10 +89,20 @@ export function printBanner(mode?: BannerMode): void {
   console.log(bannerLines(mode).join('\n'));
 }
 
-export function printCheckHeader(inputPath: string, tasks: number, trials: number): void {
-  const scope = `${tasks} task${tasks === 1 ? '' : 's'} × ${trials} trial${trials === 1 ? '' : 's'}`;
-  console.log(`${paint.accent(SYM.diamond)} ${paint.bold('SkillCheck')} ${paint.dim(`v${currentVersion()}`)}`);
-  console.log(`  ${paint.dim('Checking')} ${singleLine(inputPath)} ${paint.dim(`${SYM.dot} ${scope}`)}`);
+export function printCheckHeader(inputPath: string, tasks: number | undefined, trials: number): void {
+  const count = tasks === undefined ? 'Task suite' : `${tasks} task${tasks === 1 ? '' : 's'}`;
+  const scope = `${count} × ${trials} trial${trials === 1 ? '' : 's'}`;
+  const width = terminalColumns(process.stdout) - 1;
+  const heading = `${paint.accent(SYM.diamond)} ${paint.bold('SkillCheck')} ${paint.dim(`v${currentVersion()}`)}`;
+  const checking = `  ${paint.dim('Checking')} ${singleLine(inputPath)}`;
+  const suffix = paint.dim(` ${SYM.dot} ${scope}`);
+  console.log(truncateDisplay(heading, width));
+  if (visibleWidth(checking + suffix) <= width) {
+    console.log(checking + suffix);
+  } else {
+    console.log(truncateDisplay(checking, width));
+    console.log(truncateDisplay(`  ${paint.dim(scope)}`, width));
+  }
   console.log('');
 }
 
@@ -117,13 +127,13 @@ export function printHelpUi(): void {
   cmd('fix <path>', 'preview or apply a skill repair');
   cmd('doctor', 'diagnose the local CLI and model connection');
   cmd('watch <path>', 'hot-reloads & re-evaluates skill automatically on save');
-  cmd('demo', 'instant 5-second simulated benchmark (zero keys required)');
+  cmd('demo', 'try an offline evaluation with simulated results');
   cmd('matrix <path>', 'benchmark a skill across multiple models side-by-side');
   cmd('hook [install|run]', 'install or execute git pre-commit regression guard');
   cmd('setup', 'connect your own model provider');
   cmd('logout', 'remove the saved API key or provider config');
   cmd('eval <path>', 'full evaluation, JSON output');
-  cmd('verify <file>', 're-grade a saved result to confirm it reproduces');
+  cmd('verify <file>', 'rerun a saved check or earn a badge with --badge');
   cmd('corpus run', 'batch-check every skill in a corpus file');
   cmd('rot', 're-score saved results against the current model');
   cmd('completion [sh]', 'generate tab completion script (bash, zsh, fish)');
@@ -137,7 +147,8 @@ export function printHelpUi(): void {
   opt('--difficulty LEVEL', 'task difficulty: standard, hard, adversarial (default standard)');
   opt('--concurrency C', 'parallel trial execution limit (default 4)');
   opt('--runner MODEL', 'runner model override (e.g. gpt-6-sol, claude-opus-5-5)');
-  opt('--models M1,M2', 'models list for matrix command');
+  opt('--models M1,M2', 'runner IDs to compare on one task suite');
+  opt('--task-suite FILE', 'reuse saved tasks with check, eval, or matrix');
   opt('--output FILE', 'save the full JSON result');
   opt('--explain', 'show a per-task breakdown with example outputs');
   opt('--clipboard', 'copy GitHub PR review markdown to clipboard');
@@ -189,6 +200,9 @@ export function printCommandHelpUi(command: string): boolean {
     opt('--generator MODEL', 'task generator model override');
     opt('--output FILE', 'save the full JSON evaluation result');
     opt('--explain', 'show a per-task breakdown with example outputs');
+    opt('--inspect', 'browse tasks and their grading criteria');
+    opt('--resume', 'continue a matching interrupted run');
+    opt('--fail-on placebo', 'reject inconclusive results in CI');
     opt('--markdown', 'print a GitHub-Flavored Markdown report (CI-friendly)');
     opt('--json', 'emit machine-readable JSON without terminal UI');
     opt('--help, -h', 'show this command help');
@@ -203,10 +217,10 @@ export function printCommandHelpUi(command: string): boolean {
   if (norm === 'demo') {
     console.log(`\n  ${paint.bold('Skillcheck demo')} ${paint.dim('— Instant zero-setup demonstration')}`);
     sec('Usage');
-    console.log(`    ${paint.bold('skillcheck demo')}`);
+    console.log(`    ${paint.bold('skillcheck demo')} [--inspect] [--json] [--output FILE]`);
     sec('Description');
-    console.log(`    Runs an instant 5-second simulated benchmark on an exemplary code review skill.`);
-    console.log(`    Demonstrates the live step tracker, spinner, and satisfaction card with zero API keys required.`);
+    console.log(`    Scores simulated API documentation trials. No provider key needed.`);
+    console.log(`    Use --inspect to explore tasks or --output report.json to try the web viewer.`);
     sec('Examples');
     console.log(`    ${paint.dim('$')} skillcheck demo\n`);
     return true;
@@ -217,8 +231,8 @@ export function printCommandHelpUi(command: string): boolean {
     sec('Usage');
     console.log(`    ${paint.bold('skillcheck matrix')} ${paint.accent('<path> [options]')}`);
     sec('Description');
-    console.log(`    Benchmarks an agent skill across multiple LLM models side-by-side to detect`);
-    console.log(`    model-specific gains, placebos, or regressions.`);
+    console.log(`    Compare runners on one shared set of tasks with the same grader.`);
+    console.log(`    Omit --models in a terminal to pick two models from your provider.`);
     sec('Options');
     opt('--models M1,M2', 'comma-separated list of models to evaluate');
     opt('--tasks N', 'evaluation tasks per model (default 3, max 50)');
@@ -290,9 +304,11 @@ export function printCommandHelpUi(command: string): boolean {
   if (norm === 'verify') {
     console.log(`\n  ${paint.bold('Skillcheck verify')} ${paint.dim('— Reproducibility verifier')}`);
     sec('Usage');
-    console.log(`    ${paint.bold('skillcheck verify')} ${paint.accent('<result.json> [--sample N]')}`);
+    console.log(`    ${paint.bold('skillcheck verify')} ${paint.accent('<result.json> [--sample N | --badge]')}`);
     sec('Description');
-    console.log(`    Re-evaluates a previously saved result to verify that measured effect size reproduces.\n`);
+    console.log('    Rerun the first N tasks (default 3) with fresh provider calls.');
+    console.log('    --badge reruns every saved task on the original models. Charges may apply.');
+    console.log('    A repeated HELPS result inside the original interval earns a README badge.\n');
     return true;
   }
 

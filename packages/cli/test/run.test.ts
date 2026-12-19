@@ -2,11 +2,10 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { LlmClient } from '../src/providers/types.js';
 import { JsonCache } from '../src/cache.js';
 import { runTrials } from '../src/run.js';
-import type { GeneratedTask, NormalizedSkill } from '../src/types.js';
-import { testProviderConfig } from './helpers.js';
+import type { GeneratedTask, NormalizedSkill, ProgressUpdate } from '../src/types.js';
+import { FakeOpenAiCompatClient, testProviderConfig } from './helpers.js';
 
 const skill: NormalizedSkill = {
   name: 'Example Skill',
@@ -40,7 +39,7 @@ describe('runTrials trial independence', () => {
           usage: { promptTokens: 10, completionTokens: 1, totalTokens: 11 }
         };
       }
-    } as unknown as LlmClient;
+    };
 
     const outputs = await runTrials(skill, tasks, 3, testProviderConfig, client, new JsonCache(cacheDir));
 
@@ -69,7 +68,7 @@ describe('runTrials trial independence', () => {
           usage: { promptTokens: 10, completionTokens: 1, totalTokens: 11 }
         };
       }
-    } as unknown as LlmClient;
+    };
 
     const cache = new JsonCache(cacheDir);
     const first = await runTrials(skill, tasks, 3, testProviderConfig, client, cache);
@@ -91,7 +90,7 @@ describe('runTrials trial independence', () => {
           usage: { promptTokens: 10, completionTokens: 1, totalTokens: 11 }
         };
       }
-    } as unknown as LlmClient;
+    };
 
     // Pretend trial 1 of both arms already completed (e.g. from a checkpoint).
     const seenTotals: number[] = [];
@@ -107,6 +106,16 @@ describe('runTrials trial independence', () => {
     expect(seenTotals.every((total) => total === 2)).toBe(true);
   });
 
+  it('reports aggregate counts when a resume starts between arms', async () => {
+    const events: ProgressUpdate[] = [];
+    await runTrials(skill, tasks, 2, testProviderConfig, new FakeOpenAiCompatClient(testProviderConfig),
+      JsonCache.disabled(), event => events.push(event), 1, {
+        skip: job => job.trial === 1 && job.arm === 'with_skill'
+      });
+    expect(events.at(-1)).toEqual({ phase: 'running', completed: 3, total: 3 });
+    expect(events.every(event => event.withSkillCompleted === undefined)).toBe(true);
+  });
+
   it('invokes onTrialComplete once per finished job for incremental checkpointing', async () => {
     const cacheDir = await mkdtemp(path.join(tmpdir(), 'skillcheck-run-cb-'));
     const client = {
@@ -115,7 +124,7 @@ describe('runTrials trial independence', () => {
         model: 'runner',
         usage: { promptTokens: 10, completionTokens: 1, totalTokens: 11 }
       })
-    } as unknown as LlmClient;
+    };
 
     const completed: string[] = [];
     await runTrials(skill, tasks, 2, testProviderConfig, client, new JsonCache(cacheDir), undefined, 4, {
