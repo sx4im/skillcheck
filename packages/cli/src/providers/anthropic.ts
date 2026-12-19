@@ -1,6 +1,6 @@
 import { baseUrl } from '../core/security/endpoint.js';
 import { ProviderResponseError } from '../errors.js';
-import { optionalTokens, ProviderRequests, record, responseObject, textContent } from './http.js';
+import { optionalTokens, ProviderRequests, record, rejectedParameter, responseObject, textContent } from './http.js';
 import type { CompletionRequest, CompletionResponse, LlmClient } from './types.js';
 
 export interface AnthropicConfig {
@@ -48,20 +48,26 @@ export class AnthropicClient implements LlmClient {
       systemPrompt = systemPrompt ? `${systemPrompt}\n\n${jsonNotice}` : jsonNotice;
     }
 
-    const payload = {
+    const payload: Record<string, unknown> = {
       model: request.model,
       system: systemPrompt,
       messages: formattedMessages,
       max_tokens: request.maxTokens,
       temperature: request.temperature
     };
-
-    const result = await this.requests.post(this.baseUrl + '/messages', {
+    const headers = {
       ...this.defaultHeaders,
       'content-type': 'application/json',
       'x-api-key': this.apiKey,
       'anthropic-version': '2023-06-01'
-    }, JSON.stringify(payload));
+    };
+    let result = await this.requests.post(this.baseUrl + '/messages', headers, JSON.stringify(payload));
+    // Some current models reject an explicit temperature; retry once without it.
+    if (rejectedParameter(result, 'temperature')) {
+      const retry = { ...payload };
+      delete retry.temperature;
+      result = await this.requests.post(this.baseUrl + '/messages', headers, JSON.stringify(retry));
+    }
     const data = responseObject(result, 'Anthropic', this.apiKey);
     if (!Array.isArray(data.content)) throw new ProviderResponseError('Anthropic response is missing content.');
     const textParts = data.content.map((part) => record(part, 'Anthropic content')).filter((part) => part.type === 'text');
