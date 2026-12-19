@@ -123,6 +123,13 @@ export function responseObject(result: HttpResult, provider: string, apiKey: str
   return record(decodeProviderJson(result.text, provider), provider + ' response');
 }
 
+/** True when a 400 says the provider rejects this request parameter, so one retry without it can succeed. */
+export function rejectedParameter(result: HttpResult, name: string): boolean {
+  return result.status === 400 &&
+    new RegExp('\\b' + name + '\\b').test(result.text) &&
+    /deprecated|unsupported|not supported/i.test(result.text);
+}
+
 export function record(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new ProviderResponseError(label + ' must be an object.');

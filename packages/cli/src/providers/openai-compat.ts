@@ -1,6 +1,6 @@
 import { baseUrl } from '../core/security/endpoint.js';
 import { ProviderResponseError } from '../errors.js';
-import { optionalTokens, ProviderRequests, record, responseObject, textContent } from './http.js';
+import { optionalTokens, ProviderRequests, record, rejectedParameter, responseObject, textContent } from './http.js';
 import type { CompletionRequest, CompletionResponse, LlmClient } from './types.js';
 
 export interface OpenAiCompatConfig {
@@ -24,7 +24,7 @@ export class OpenAiCompatClient implements LlmClient {
   }
 
   async complete(request: CompletionRequest): Promise<CompletionResponse> {
-    const body = {
+    let body: Record<string, unknown> = {
       model: request.model,
       messages: request.messages,
       temperature: request.temperature,
@@ -35,11 +35,24 @@ export class OpenAiCompatClient implements LlmClient {
         ? { enable_thinking: false, ...request.chatTemplateKwargs }
         : undefined
     };
-    const result = await this.requests.post(this.endpoint, {
+    const headers = {
       ...this.options.defaultHeaders,
       authorization: 'Bearer ' + this.config.apiKey,
       'content-type': 'application/json'
-    }, JSON.stringify(body));
+    };
+    let result = await this.requests.post(this.endpoint, headers, JSON.stringify(body));
+    // Newer OpenAI models take max_completion_tokens and reject max_tokens; retry once with the name they accept.
+    if (rejectedParameter(result, 'max_tokens')) {
+      const { max_tokens: maxTokens, ...rest } = body;
+      body = { ...rest, max_completion_tokens: maxTokens };
+      result = await this.requests.post(this.endpoint, headers, JSON.stringify(body));
+    }
+    // Some models reject an explicit temperature; retry once without it.
+    if (rejectedParameter(result, 'temperature')) {
+      const retry = { ...body };
+      delete retry.temperature;
+      result = await this.requests.post(this.endpoint, headers, JSON.stringify(retry));
+    }
     const data = responseObject(result, 'Model provider', this.config.apiKey);
     const choice = Array.isArray(data.choices) ? data.choices[0] as { message?: unknown } | undefined : undefined;
     const message = choice?.message;
