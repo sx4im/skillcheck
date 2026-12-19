@@ -6,6 +6,22 @@ function suite(tasks: Array<Record<string, unknown>>): string {
   return JSON.stringify(tasks);
 }
 
+describe('parseTaskSuite byte order mark', () => {
+  const task = { prompt: 'Name a\uFEFF fruit.', criterion: 'Names a\uFEFF fruit.' };
+
+  it('accepts one leading BOM in both suite formats and preserves embedded characters', () => {
+    const expected = [{ ...task, id: 't001', criterionType: 'rubric' }];
+    expect(parseTaskSuite('\uFEFF' + suite([task]))).toEqual(expected);
+    expect(parseTaskSuite('\uFEFF' + JSON.stringify({ tasks: [task] }))).toEqual(expected);
+  });
+
+  it('still rejects a second BOM, malformed JSON and invalid tasks', () => {
+    expect(() => parseTaskSuite('\uFEFF\uFEFF' + suite([task]))).toThrow(/Task suite must be JSON/);
+    expect(() => parseTaskSuite('\uFEFF[')).toThrow(/Task suite must be JSON/);
+    expect(() => parseTaskSuite('\uFEFF' + suite([{ prompt: 'p' }]))).toThrow(/requires a unique string ID/);
+  });
+});
+
 describe('parseTaskSuite deterministic criteria', () => {
   it('accepts valid regex, not_regex, includes, and excludes criteria', () => {
     const tasks = parseTaskSuite(

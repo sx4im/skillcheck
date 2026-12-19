@@ -140,7 +140,7 @@ function validateDeterministicCriterion(id: string, criterion: string): void {
 export function parseTaskSuite(text: string): GeneratedTask[] {
   let tasks: unknown[];
   try {
-    tasks = tasksArrayFrom(JSON.parse(text));
+    tasks = tasksArrayFrom(JSON.parse(text.replace(/^\uFEFF/, '')));
   } catch (cause) {
     throw new ValidationError('Task suite must be JSON with a tasks array.', { cause });
   }
