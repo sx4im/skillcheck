@@ -45,6 +45,26 @@ describe('AnthropicClient', () => {
     expect(sent[1].max_tokens).toBe(100);
   });
 
+  it('names max_tokens when a thinking-only response stops at the limit', async () => {
+    responses = [new Response(JSON.stringify({
+      model: 'claude-opus-5-5',
+      stop_reason: 'max_tokens',
+      content: [{ type: 'thinking', thinking: '...' }],
+      usage: { input_tokens: 1, output_tokens: 128 }
+    }), { status: 200 })];
+    await expect(new AnthropicClient({ apiKey: 'test' }).complete(request)).rejects.toThrow(/max_tokens/);
+  });
+
+  it('keeps the generic message when a response has no text and did not hit the limit', async () => {
+    responses = [new Response(JSON.stringify({
+      model: 'claude-opus-5-5',
+      stop_reason: 'end_turn',
+      content: [{ type: 'thinking', thinking: '...' }],
+      usage: { input_tokens: 1, output_tokens: 5 }
+    }), { status: 200 })];
+    await expect(new AnthropicClient({ apiKey: 'test' }).complete(request)).rejects.toThrow('Anthropic response is missing text content.');
+  });
+
   it('does not retry an unrelated 400', async () => {
     responses = [new Response('messages: field required', { status: 400 })];
     await expect(new AnthropicClient({ apiKey: 'test' }).complete(request)).rejects.toThrow(/400/);

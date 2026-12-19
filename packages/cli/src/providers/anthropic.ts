@@ -72,6 +72,9 @@ export class AnthropicClient implements LlmClient {
     if (!Array.isArray(data.content)) throw new ProviderResponseError('Anthropic response is missing content.');
     const textParts = data.content.map((part) => record(part, 'Anthropic content')).filter((part) => part.type === 'text');
     if (!textParts.length || textParts.some((part) => typeof part.text !== 'string')) {
+      if (data.stop_reason === 'max_tokens') {
+        throw new ProviderResponseError('Anthropic response hit max_tokens before any text was produced (thinking tokens count toward max_tokens).');
+      }
       throw new ProviderResponseError('Anthropic response is missing text content.');
     }
     if (typeof data.model !== 'string' || !data.model) throw new ProviderResponseError('Anthropic response is missing a model ID.');
