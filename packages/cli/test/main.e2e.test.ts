@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -48,6 +48,8 @@ const ENV_KEYS = [
   'SKILLCHECK_API_KEY',
   'SKILLCHECK_API_URL',
   'SKILLCHECK_CONFIG_DIR',
+  'HOME',
+  'USERPROFILE',
   'SKILLCHECK_NO_UPDATE_CHECK'
 ];
 
@@ -68,6 +70,9 @@ describe('main() end-to-end (mocked model)', () => {
     delete process.env.SKILLCHECK_API_URL;
     cwd = process.cwd();
     workDir = await mkdtemp(path.join(tmpdir(), 'skillcheck-e2e-'));
+    process.env.HOME = workDir;
+    process.env.USERPROFILE = workDir;
+    process.env.SKILLCHECK_CONFIG_DIR = path.join(workDir, '.config', 'skillcheck');
     process.chdir(workDir);
     await writeFile(
       path.join(workDir, 'SKILL.md'),
@@ -75,13 +80,14 @@ describe('main() end-to-end (mocked model)', () => {
     );
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     process.chdir(cwd);
     for (const key of ENV_KEYS) {
       if (saved[key] === undefined) delete process.env[key];
       else process.env[key] = saved[key];
     }
     vi.restoreAllMocks();
+    await rm(workDir, { recursive: true, force: true });
   });
 
   it('runs `eval` end-to-end and reports a HELPS verdict as JSON', async () => {
@@ -215,7 +221,6 @@ describe('main() end-to-end (mocked model)', () => {
     delete process.env.OPENROUTER_API_KEY;
     delete process.env.SKILLCHECK_TOKEN;
     delete process.env.SKILLCHECK_API_KEY;
-    process.env.SKILLCHECK_CONFIG_DIR = await mkdtemp(path.join(tmpdir(), 'skillcheck-nokey-'));
     await expect(
       runMain(['node', 'skillcheck', 'check', 'SKILL.md', '--tasks', '2', '--trials', '1'])
     ).rejects.toThrow(/No model provider configured/i);

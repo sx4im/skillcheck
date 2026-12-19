@@ -1,4 +1,4 @@
-import { copyFile, mkdir, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, realpath, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { IoError } from '../errors.js';
@@ -57,6 +57,9 @@ function summaryText(data: Evidence): string {
 }
 
 export async function writeBadge(directory: string, data: Evidence): Promise<VerificationBadge> {
+  // The result path is canonical. Resolve Windows short names in the working
+  // directory as well so the Markdown never includes an expanded user profile.
+  const base = await realpath(process.cwd());
   const image = path.join(directory, 'badge.svg');
   const summary = path.join(directory, 'README.md');
   const asset = createRequire(import.meta.url).resolve('#verified-badge');
@@ -68,7 +71,7 @@ export async function writeBadge(directory: string, data: Evidence): Promise<Ver
   } catch (cause) {
     throw new IoError('Could not write the verification summary and SVG to ' + directory, { cause });
   }
-  const link = path.relative(process.cwd(), directory).split(path.sep)
+  const link = path.relative(base, directory).split(path.sep)
     .map(part => encodeURIComponent(part).replaceAll('(', '%28').replaceAll(')', '%29')).join('/');
   return { image, summary, markdown: `[![SkillCheck Verified](./${link}/badge.svg)](./${link}/README.md)` };
 }
