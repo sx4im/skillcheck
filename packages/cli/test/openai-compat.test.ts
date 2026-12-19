@@ -100,6 +100,39 @@ describe('OpenAiCompatClient', () => {
     expect(createCalls).toBe(baseConfig.maxAttempts);
   });
 
+  it('retries once with max_completion_tokens when the model rejects max_tokens', async () => {
+    const bodies: Record<string, unknown>[] = [];
+    createImpl = async (body) => {
+      bodies.push(body as Record<string, unknown>);
+      if (bodies.length === 1) {
+        throw Object.assign(new Error("Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead."), { status: 400 });
+      }
+      return completion({ content: 'accepted' });
+    };
+    const res = await new OpenAiCompatClient(baseConfig).complete(request);
+    expect(res.content).toBe('accepted');
+    expect(createCalls).toBe(2);
+    expect(bodies[1]).not.toHaveProperty('max_tokens');
+    expect(bodies[1].max_completion_tokens).toBe(request.maxTokens);
+  });
+
+  it('retries once without temperature when the model rejects it', async () => {
+    const bodies: Record<string, unknown>[] = [];
+    createImpl = async (body) => {
+      bodies.push(body as Record<string, unknown>);
+      if (bodies.length === 1) {
+        throw Object.assign(new Error('`temperature` is deprecated for this model.'), { status: 400 });
+      }
+      return completion({ content: 'accepted' });
+    };
+    const res = await new OpenAiCompatClient(baseConfig).complete(request);
+    expect(res.content).toBe('accepted');
+    expect(createCalls).toBe(2);
+    expect(bodies[0].temperature).toBe(request.temperature);
+    expect(bodies[1]).not.toHaveProperty('temperature');
+    expect(bodies[1].max_tokens).toBe(request.maxTokens);
+  });
+
   it('does not retry a non-retryable 400', async () => {
     createImpl = async () => {
       throw Object.assign(new Error('bad request'), { status: 400 });
