@@ -101,6 +101,15 @@ test('keeps valid files if others fail and enforces the size limit before readin
   assert.match(errors[1], /large.json.*8 MiB/);
 });
 
+test('names an empty report and suggests a new export without reading it', async () => {
+  const { loaded, errors } = await readReports([
+    { name: 'empty.json', size: 0, text: () => assert.fail('empty report was read') },
+    new File([JSON.stringify(localReport())], 'demo.json')
+  ]);
+  assert.equal(loaded.length, 1);
+  assert.deepEqual(errors, ['empty.json — The report is empty. Export it again and retry.']);
+});
+
 test('finds skills, domains and models without changing the source array', () => {
   assert.deepEqual(searchReports(benchmarks, 'React best practices'), [benchmarks[1]]);
   assert.deepEqual(searchReports(benchmarks, 'test-driven development'), [benchmarks[2]]);
