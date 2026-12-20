@@ -457,6 +457,18 @@ describe('update notifier', () => {
     }
   });
 
+  it('rejects a mistyped completion shell without writing a script', async () => {
+    const writeSpy = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    try {
+      await expect(main(['node', 'skillcheck', 'completion', 'bsh'])).rejects.toThrow(
+        /bash, zsh, fish.*bsh/,
+      );
+      expect(writeSpy).not.toHaveBeenCalled();
+    } finally {
+      writeSpy.mockRestore();
+    }
+  });
+
   it('accepts --clipboard flag in check options', () => {
     const opts = parseCheckOptions(['node', 'skillcheck', 'check', './SKILL.md', '--clipboard']);
     expect(opts.clipboard).toBe(true);
