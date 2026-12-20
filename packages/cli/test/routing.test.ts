@@ -21,7 +21,7 @@ function skill(name: string, description: string, body = '# Review workflow\nRec
 
 const target = skill('invoice-review', invoiceDescription);
 const other = skill('invoice-disputes', competitorDescription);
-const models = { generatorModel: 'generator', runnerModel: 'selector' };
+const models = { provider: 'openai', generatorModel: 'generator', runnerModel: 'selector' } as const;
 
 function mockClient(answer: (request: CompletionRequest) => unknown) {
   return {
@@ -63,6 +63,40 @@ describe('route', () => {
     });
     expect(report.descriptionDiff).toBeUndefined();
     expect(JSON.stringify(client.complete.mock.calls[0])).toContain('Reconcile invoices against payment records');
+    expect(client.complete.mock.calls[1][0].maxTokens).toBe(128);
+  });
+
+  it('leaves room for thinking before Anthropic selections and description suggestions', async () => {
+    const client = mockClient((request) => {
+      if (request.model === 'selector') return { selection: null };
+      if (String(request.messages[0]?.content).includes('contrastive')) return { description: suggested };
+      return goodQueries;
+    });
+    const report = await evaluateRouting({ target, against: [], queries: 4, models: { ...models, provider: 'anthropic' } }, client);
+    expect(report.descriptionDiff).toContain(suggested);
+    const [generation, ...shortReplies] = client.complete.mock.calls;
+    expect(generation[0].maxTokens).toBe(8_000);
+    expect(shortReplies).toHaveLength(5);
+    for (const [request] of shortReplies) expect(request.maxTokens).toBe(4_096);
+  });
+
+  it.each(['```json', '```', '```JSON'])('accepts a routing response fenced with %s', async (opening) => {
+    const client = mockClient(selector);
+    client.complete.mockResolvedValueOnce({
+      model: models.generatorModel,
+      content: ['', opening, JSON.stringify(goodQueries), '```', ''].join('\r\n')
+    });
+    const report = await evaluateRouting({ target, against: [], queries: 4, models }, client);
+    expect(report.verdict).toBe('PASS');
+  });
+
+  it('rejects prose outside a fenced routing object', async () => {
+    const client = mockClient(() => null);
+    client.complete.mockResolvedValueOnce({
+      model: models.generatorModel,
+      content: 'Here are the queries:\n```json\n' + JSON.stringify(goodQueries) + '\n```'
+    });
+    await expect(evaluateRouting({ target, against: [], queries: 4, models }, client)).rejects.toThrow(/valid JSON/);
   });
 
   it('attributes target misses to competitors and proposes an applicable contrastive frontmatter patch', async () => {

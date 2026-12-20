@@ -8,7 +8,7 @@ import type { NormalizedSkill } from '../types.js';
 import { buildBm25 } from './lexical.js';
 import {
   generateRoutingQueries, hasRoutingTrigger, selectRoutingCandidate, suggestRoutingDescription, validDescriptionLength,
-  type RoutingCandidate, type RoutingQuery
+  type RoutingCandidate, type RoutingModels, type RoutingQuery
 } from './model.js';
 
 export interface RouteOptions {
@@ -16,7 +16,7 @@ export interface RouteOptions {
   against: NormalizedSkill[];
   queries: number;
   concurrency?: number;
-  models: { generatorModel: string; runnerModel: string };
+  models: RoutingModels;
 }
 
 export interface RoutingMetrics {
@@ -110,16 +110,16 @@ export async function evaluateRouting(options: RouteOptions, client: LlmClient):
   const alone = [targetEntry];
   const bm25 = buildBm25(catalog);
   const bm25Alone = buildBm25(alone);
-  const queries = await generateRoutingQueries(body, competitors, options.queries, models.generatorModel, client);
+  const queries = await generateRoutingQueries(body, competitors, options.queries, models, client);
   const lexicalResults = queries.map((query) => ({
     query,
     selected: bm25(query.text) === targetEntry.id,
     selectedInIsolation: bm25Alone(query.text) === targetEntry.id
   }));
   const selectorResults = await asyncPool(queries, concurrency, async (query) => {
-    const selected = await selectRoutingCandidate(query.text, catalog, models.runnerModel, client) === targetEntry.id;
+    const selected = await selectRoutingCandidate(query.text, catalog, models, client) === targetEntry.id;
     const selectedInIsolation = query.expected && !selected && competitors.length > 0 &&
-      await selectRoutingCandidate(query.text, alone, models.runnerModel, client) === targetEntry.id;
+      await selectRoutingCandidate(query.text, alone, models, client) === targetEntry.id;
     return { query, selected, selectedInIsolation };
   });
   const lexical = routingMetrics(lexicalResults);
@@ -135,7 +135,7 @@ export async function evaluateRouting(options: RouteOptions, client: LlmClient):
       ...ranked.filter(({ expected }) => expected).slice(0, 6),
       ...ranked.filter(({ expected }) => !expected).slice(0, 6)
     ];
-    const suggested = await suggestRoutingDescription(targetEntry, body, examples, competitors, models.generatorModel, client);
+    const suggested = await suggestRoutingDescription(targetEntry, body, examples, competitors, models, client);
     descriptionDiff = unifiedDiff(target.instructions, replaceSkillDescription(target.instructions, suggested), target.sourcePath);
   }
   return {

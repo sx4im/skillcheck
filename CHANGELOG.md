@@ -6,6 +6,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- Anthropic routing now allows up to 4,096 tokens for each selection or description suggestion so thinking can finish before the JSON answer. Routing also accepts a single Markdown code fence around a JSON object ([#163](https://github.com/sx4im/skillcheck/issues/163)).
+
 ### Release automation
 
 - Use npm trusted publishing for version tags. Maintainers can test authentication from the **release** workflow on `main` without publishing a version.
