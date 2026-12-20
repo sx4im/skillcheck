@@ -194,8 +194,8 @@ skillcheck matrix <path> [--models model-a,model-b] [--task-suite tasks.json] [-
 skillcheck setup                            # connect a provider or local model
 skillcheck logout                           # clear the saved model connection
 skillcheck eval <path> [--tasks N] [--trials K] [--domain "<topic>"] [--output file.json]   # raw JSON evaluator
-skillcheck compose <path> --with <path1,path2|dir> [--compare-isolated] [--json|--markdown]
-skillcheck route <path> [--against dir] [--queries N] [--json]
+skillcheck compose <path> --with <path1,path2|dir> [--concurrency N] [--compare-isolated] [--json|--markdown]
+skillcheck route <path> [--against dir] [--queries N] [--concurrency N] [--json]
 skillcheck audit <path> [--dynamic] [--format terminal|json|sarif] [--output file]
 skillcheck fix <path> [--dry-run|--write] [--recheck]
 skillcheck doctor [--ping]

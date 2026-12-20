@@ -141,6 +141,12 @@ describe('command entry points with a mocked model', () => {
     expect(process.exitCode).toBe(3);
   });
 
+  it.each(['compose', 'route'])('documents --concurrency N in %s --help without calling the provider', async (command) => {
+    await run(command, '--help');
+    expect(output.join('\n')).toContain('[--concurrency N]');
+    expect(complete).not.toHaveBeenCalled();
+  });
+
   it('rejects unknown options, missing values, and invalid format before using the provider', async () => {
     await expect(run('compose', 'SKILL.md')).rejects.toMatchObject({ exitCode: 2 });
     await expect(run('route', 'SKILL.md', '--against')).rejects.toMatchObject({ exitCode: 2 });
