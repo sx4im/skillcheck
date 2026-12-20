@@ -101,9 +101,9 @@ test('keeps valid files if others fail and enforces the size limit before readin
   assert.match(errors[1], /large.json.*8 MiB/);
 });
 
-test('names an empty report and suggests exporting it again', async () => {
+test('names an empty report and suggests a new export without reading it', async () => {
   const { loaded, errors } = await readReports([
-    new File([], 'empty.json'),
+    { name: 'empty.json', size: 0, text: () => assert.fail('empty report was read') },
     new File([JSON.stringify(localReport())], 'demo.json')
   ]);
   assert.equal(loaded.length, 1);
