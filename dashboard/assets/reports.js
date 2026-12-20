@@ -89,6 +89,7 @@ export async function readReports(files) {
   const errors = [];
   for (const file of files) {
     try {
+      if (file.size === 0) throw new Error('The report is empty. Export it again and retry.');
       if (file.size > 8 * 1024 * 1024) throw new Error('Choose a report of 8 MiB or less.');
       loaded.push(parseReport(await file.text()));
     } catch (cause) {
