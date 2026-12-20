@@ -44,4 +44,10 @@ describe('shell completions generator', () => {
       expect(script).toContain('hook');
     }
   });
+
+  it('suggests --domain in Bash, Zsh and Fish', () => {
+    expect(generateCompletionScript('bash')).toContain('--domain');
+    expect(generateCompletionScript('zsh')).toContain('--domain');
+    expect(generateCompletionScript('fish')).toContain('-l "domain"');
+  });
 });

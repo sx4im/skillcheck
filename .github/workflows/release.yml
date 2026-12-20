@@ -5,20 +5,51 @@ name: release
 #   npm version patch        # bumps package.json + creates the tag
 #   git push --follow-tags
 #
-# Requires a granular NPM_TOKEN secret with publish access. The workflow refuses
-# to publish unless the tag matches the version in package.json.
+# npm trusts this workflow by filename. A manual run only tests authentication.
 on:
+  workflow_dispatch:
   push:
     tags:
       - 'v*.*.*'
 
 permissions: {}
 
+env:
+  npm_config_registry: https://registry.npmjs.org
+  npm_config_fetch_timeout: '30000'
+  npm_config_fetch_retries: '1'
+  npm_config_prefer_online: 'true'
+
 concurrency:
   group: npm-publish-${{ github.ref }}
 
 jobs:
+  check-publisher:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - name: Test npm trusted publishing without uploading a package
+        run: |
+          set -euo pipefail
+          cd "$(mktemp -d)"
+          printf '{"name":"@sx4im/skillcheck","version":"0.0.0-check.%s"}\n' "$GITHUB_RUN_ID" > package.json
+          # npm can exit successfully on an unauthenticated dry run. Require a successful token exchange.
+          npm publish --dry-run --ignore-scripts --access public --tag ci-check --loglevel=http 2> "$RUNNER_TEMP/npm-check.log"
+          if ! grep -Eq 'POST 2[0-9]{2} https://registry\.npmjs\.org/-/npm/v1/oidc/token/exchange/package/' "$RUNNER_TEMP/npm-check.log"; then
+            echo "::error::Could not confirm npm trusted publishing for @sx4im/skillcheck"
+            exit 1
+          fi
+          echo "npm accepted this workflow's identity for @sx4im/skillcheck."
+
   prepare:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -26,9 +57,6 @@ jobs:
       smoke-sha: ${{ steps.smoke.outputs.sha256 }}
       # The later jobs only download the tested tarball and have no checkout.
       node-version: ${{ steps.smoke.outputs.node-version }}
-    env:
-      npm_config_fetch_timeout: '30000'
-      npm_config_fetch_retries: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -82,20 +110,16 @@ jobs:
           retention-days: 7
 
   publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     needs: prepare
     runs-on: ubuntu-latest
     permissions:
       id-token: write
-    env:
-      npm_config_fetch_timeout: '30000'
-      npm_config_fetch_retries: '1'
-      npm_config_prefer_online: 'true'
     steps:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ needs.prepare.outputs.node-version }}
           package-manager-cache: false
-          registry-url: 'https://registry.npmjs.org'
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-tarball
@@ -118,23 +142,12 @@ jobs:
 
       - name: Publish to npm (with provenance)
         if: steps.check_version.outputs.already_published != 'true'
-        run: |
-          set -euo pipefail
-          if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
-            echo "::error::NPM_TOKEN secret is not set in GitHub repository secrets"
-            exit 1
-          fi
-          npm publish "$RUNNER_TEMP/package.tgz" --ignore-scripts --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish "$RUNNER_TEMP/package.tgz" --ignore-scripts --provenance --access public
 
   verify:
     needs: [prepare, publish]
     runs-on: ubuntu-latest
-    env:
-      npm_config_fetch_timeout: '30000'
-      npm_config_fetch_retries: '1'
-      npm_config_prefer_online: 'true'
+    timeout-minutes: 20
     steps:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -150,18 +163,22 @@ jobs:
           set -euo pipefail
           version="${GITHUB_REF_NAME#v}"
           package="@sx4im/skillcheck@$version"
-          predicate=""
-          for attempt in $(seq 1 6); do
+          # npm can serve the new version's metadata before its tarball is available.
+          tarball="https://registry.npmjs.org/@sx4im/skillcheck/-/skillcheck-$version.tgz"
+          ready=false
+          for attempt in $(seq 1 60); do
             predicate="$(npm view "$package" dist.attestations.provenance.predicateType || true)"
-            if [[ "$predicate" == https://slsa.dev/provenance/* ]]; then
+            if [[ "$predicate" == https://slsa.dev/provenance/* ]] &&
+               curl --head --fail --silent --max-time 15 "$tarball" >/dev/null; then
+              ready=true
               break
             fi
-            echo "Waiting for npm registry to index attestations (attempt $attempt/6)..."
-            sleep 5
+            echo "Waiting for the npm tarball and provenance (attempt $attempt/60)..."
+            sleep 15
           done
 
-          if [[ "$predicate" != https://slsa.dev/provenance/* ]]; then
-            echo "::error::npm did not index a SLSA provenance attestation for $package"
+          if [[ "$ready" != true ]]; then
+            echo "::error::Timed out waiting for the tarball and SLSA provenance for $package"
             exit 1
           fi
 

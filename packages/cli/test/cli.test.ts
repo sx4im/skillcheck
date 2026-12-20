@@ -320,6 +320,16 @@ describe('help', () => {
     expect(out).toMatch(/check <path>/);
   });
 
+  it.each(['matrix', 'compare'])('documents saved task suites and explicit models for %s --help', async (command) => {
+    const out = await runMain(['node', 'skillcheck', command, '--help']);
+
+    expect(out).toContain('--task-suite FILE');
+    expect(out).toContain('reuse saved tasks for every model');
+    expect(out).toContain('Omit --models only in an interactive terminal');
+    expect(out).toContain('Scripts and --json require explicit model IDs');
+    expect(out).toContain('--task-suite tasks.json --models model-a,model-b --json');
+  });
+
   it('describes evaluation with blind grading instead of double-blind in check --help', async () => {
     const out = await runMain(['node', 'skillcheck', 'check', '--help']);
     expect(out).toContain('blind grading');
