@@ -460,9 +460,10 @@ describe('update notifier', () => {
   it('rejects a mistyped completion shell without writing a script', async () => {
     const writeSpy = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     try {
-      await expect(main(['node', 'skillcheck', 'completion', 'bsh'])).rejects.toThrow(
-        /bash, zsh, fish.*bsh/,
-      );
+      await expect(main(['node', 'skillcheck', 'completion', 'bsh'])).rejects.toMatchObject({
+        exitCode: 2,
+        message: expect.stringMatching(/bash, zsh, fish.*bsh/)
+      });
       expect(writeSpy).not.toHaveBeenCalled();
     } finally {
       writeSpy.mockRestore();
