@@ -17,7 +17,7 @@ import { startProgress } from '../ui/progress.js';
 import { formatMarkdownReport } from '../ui/markdown.js';
 import { paint, SYM } from '../ui/theme.js';
 import { verifyResult } from '../verify.js';
-import { generateCompletionScript, detectShell, type ShellType } from '../completion.js';
+import { generateCompletionScript, detectShell } from '../completion.js';
 import { installGitHook, runPreCommitCheck } from '../hook.js';
 
 // Commands that emit machine-readable output or run unattended — never interrupt
@@ -469,11 +469,10 @@ export async function runLegacy(argv: string[]): Promise<void> {
   }
 
   if (command === 'completion') {
-    const rawShell = argv[3];
-    const shell: ShellType =
-      rawShell === 'bash' || rawShell === 'zsh' || rawShell === 'fish'
-        ? rawShell
-        : detectShell();
+    const shell = argv[3] ?? detectShell();
+    if (shell !== 'bash' && shell !== 'zsh' && shell !== 'fish') {
+      throw new ValidationError(`Completion shell must be one of bash, zsh, fish (got "${shell}")`);
+    }
     process.stdout.write(generateCompletionScript(shell));
     return;
   }
