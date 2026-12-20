@@ -107,5 +107,10 @@ test('finds skills, domains and models without changing the source array', () =>
   assert.deepEqual(searchReports(benchmarks, '  VERCEL '), [benchmarks[1]]);
   assert.deepEqual(searchReports(benchmarks, 'workflow decisions'), [benchmarks[2]]);
   assert.deepEqual(searchReports(benchmarks, 'claude-haiku'), benchmarks);
+  assert.deepEqual(searchReports(benchmarks, 'react haiku'), [benchmarks[1]]);
+  assert.deepEqual(searchReports(benchmarks, '  HAIKU   react '), [benchmarks[1]]);
+  assert.deepEqual(searchReports(benchmarks, 'haiku react_best-practices'), [benchmarks[1]]);
+  assert.deepEqual(searchReports(benchmarks, 'react absent'), []);
+  assert.deepEqual(searchReports(benchmarks, '  '), benchmarks);
   assert.equal(searchReports(benchmarks, 'absent').length, 0);
 });

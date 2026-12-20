@@ -102,9 +102,11 @@ export async function readReports(files) {
 export function searchReports(reports, query) {
   // Match the readable titles on screen as well as hyphenated skill IDs.
   const normalize = value => value.trim().toLowerCase().replace(/[-_\s]+/g, ' ');
-  const needle = normalize(query);
-  return reports.filter(({ skill, config }) =>
-    [skill.name, skill.domain, config.runner_model].some(value => normalize(value).includes(needle)));
+  const terms = normalize(query).split(' ').filter(Boolean);
+  return reports.filter(({ skill, config }) => {
+    const fields = [skill.name, skill.domain, config.runner_model].map(normalize);
+    return terms.every(term => fields.some(field => field.includes(term)));
+  });
 }
 
 export function percent(value) {
