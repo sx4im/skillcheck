@@ -470,10 +470,14 @@ export async function runLegacy(argv: string[]): Promise<void> {
 
   if (command === 'completion') {
     const rawShell = argv[3];
-    const shell: ShellType =
-      rawShell === 'bash' || rawShell === 'zsh' || rawShell === 'fish'
-        ? rawShell
-        : detectShell();
+    if (rawShell === undefined) {
+      process.stdout.write(generateCompletionScript(detectShell()));
+      return;
+    }
+    if (rawShell !== 'bash' && rawShell !== 'zsh' && rawShell !== 'fish') {
+      throw new ValidationError(`Unsupported shell "${rawShell}". Choose bash, zsh, or fish.`);
+    }
+    const shell: ShellType = rawShell;
     process.stdout.write(generateCompletionScript(shell));
     return;
   }

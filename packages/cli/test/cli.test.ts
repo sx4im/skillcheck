@@ -457,6 +457,28 @@ describe('update notifier', () => {
     }
   });
 
+  it('detects the shell when completion has no argument', async () => {
+    const writeSpy = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    try {
+      await main(['node', 'skillcheck', 'completion']);
+      expect(writeSpy).toHaveBeenCalled();
+    } finally {
+      writeSpy.mockRestore();
+    }
+  });
+
+  it('rejects an unsupported completion shell without writing a script', async () => {
+    const writeSpy = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    try {
+      await expect(main(['node', 'skillcheck', 'completion', 'bsh'])).rejects.toThrow(
+        /Unsupported shell "bsh"\. Choose bash, zsh, or fish\./
+      );
+      expect(writeSpy).not.toHaveBeenCalled();
+    } finally {
+      writeSpy.mockRestore();
+    }
+  });
+
   it('accepts --clipboard flag in check options', () => {
     const opts = parseCheckOptions(['node', 'skillcheck', 'check', './SKILL.md', '--clipboard']);
     expect(opts.clipboard).toBe(true);
