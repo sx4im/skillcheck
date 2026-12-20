@@ -29,6 +29,7 @@ const GLOBAL_OPTIONS = [
   '--sample',
   '--badge',
   '--difficulty',
+  '--domain',
   '--with',
   '--against',
   '--queries',
