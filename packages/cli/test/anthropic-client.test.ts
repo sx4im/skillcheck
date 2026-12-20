@@ -45,6 +45,38 @@ describe('AnthropicClient', () => {
     expect(sent[1].max_tokens).toBe(100);
   });
 
+  it.each([
+    ['max_tokens', 'hit max_tokens before any text was produced'],
+    ['end_turn', 'Anthropic response is missing text content.']
+  ])('explains a thinking-only response stopped by %s', async (stopReason, message) => {
+    responses = [Response.json({
+      model: request.model,
+      stop_reason: stopReason,
+      content: [{ type: 'thinking', thinking: '...' }]
+    })];
+    await expect(new AnthropicClient({ apiKey: 'test' }).complete(request)).rejects.toThrow(message);
+    expect(sent).toHaveLength(1);
+  });
+
+  it('keeps the validation error for malformed text even at the token limit', async () => {
+    responses = [Response.json({
+      model: request.model,
+      stop_reason: 'max_tokens',
+      content: [{ type: 'text', text: 'partial' }, { type: 'text' }]
+    })];
+    await expect(new AnthropicClient({ apiKey: 'test' }).complete(request)).rejects.toThrow('Anthropic response is missing text content.');
+  });
+
+  it('preserves text produced before the token limit', async () => {
+    responses = [Response.json({
+      model: request.model,
+      stop_reason: 'max_tokens',
+      content: [{ type: 'thinking', thinking: '...' }, { type: 'text', text: 'partial' }]
+    })];
+    const result = await new AnthropicClient({ apiKey: 'test' }).complete(request);
+    expect(result.content).toBe('partial');
+  });
+
   it('does not retry an unrelated 400', async () => {
     responses = [new Response('messages: field required', { status: 400 })];
     await expect(new AnthropicClient({ apiKey: 'test' }).complete(request)).rejects.toThrow(/400/);

@@ -31,7 +31,8 @@ const ENV_KEYS = [
   'SKILLCHECK_API_KEY',
   'SKILLCHECK_API_URL',
   'SKILLCHECK_CONFIG_DIR',
-  'HOME'
+  'HOME',
+  'USERPROFILE'
 ];
 
 const SKILL_MD = '---\ndomain: writing clear commit messages\n---\n# Commit Skill\n\nAlways explain the why.\n';
@@ -53,8 +54,11 @@ describe('evalSkill --resume with generated tasks', () => {
     // it satisfies resolveActiveProvider without consulting real config.
     process.env.NVIDIA_API_KEY = 'test-key-not-real';
     homeDir = await mkdtemp(path.join(tmpdir(), 'skillcheck-resume-home-'));
-    process.env.HOME = homeDir; // isolates ~/.config/skillcheck/checkpoints
-    process.env.SKILLCHECK_CONFIG_DIR = await mkdtemp(path.join(tmpdir(), 'skillcheck-resume-cfg-'));
+    // os.homedir() uses USERPROFILE on Windows. Other suites run the same
+    // skill concurrently and would overwrite this test's checkpoint.
+    process.env.HOME = homeDir;
+    process.env.USERPROFILE = homeDir;
+    process.env.SKILLCHECK_CONFIG_DIR = path.join(homeDir, '.config', 'skillcheck');
     workDir = await mkdtemp(path.join(tmpdir(), 'skillcheck-resume-'));
     process.chdir(workDir);
     await writeFile(path.join(workDir, 'SKILL.md'), SKILL_MD);
@@ -69,9 +73,6 @@ describe('evalSkill --resume with generated tasks', () => {
     }
     await rm(workDir, { recursive: true, force: true });
     await rm(homeDir, { recursive: true, force: true });
-    if (process.env.SKILLCHECK_CONFIG_DIR?.includes('skillcheck-resume-cfg-')) {
-      await rm(process.env.SKILLCHECK_CONFIG_DIR, { recursive: true, force: true });
-    }
     vi.restoreAllMocks();
   });
 

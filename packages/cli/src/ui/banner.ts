@@ -232,9 +232,11 @@ export function printCommandHelpUi(command: string): boolean {
     console.log(`    ${paint.bold('skillcheck matrix')} ${paint.accent('<path> [options]')}`);
     sec('Description');
     console.log(`    Compare runners on one shared set of tasks with the same grader.`);
-    console.log(`    Omit --models in a terminal to pick two models from your provider.`);
+    console.log(`    Omit --models only in an interactive terminal to pick two models from your provider.`);
+    console.log(`    Scripts and --json require explicit model IDs.`);
     sec('Options');
     opt('--models M1,M2', 'comma-separated list of models to evaluate');
+    opt('--task-suite FILE', 'reuse saved tasks for every model');
     opt('--tasks N', 'evaluation tasks per model (default 3, max 50)');
     opt('--trials K', 'trials per task and arm (default 3, max 10)');
     opt('--concurrency C', 'parallel execution limit (default 4)');
@@ -242,7 +244,8 @@ export function printCommandHelpUi(command: string): boolean {
     opt('--help, -h', 'show this command help');
     sec('Examples');
     console.log(`    ${paint.dim('$')} skillcheck matrix ./SKILL.md`);
-    console.log(`    ${paint.dim('$')} skillcheck matrix ./SKILL.md --models gpt-6-sol,claude-opus-5-5\n`);
+    console.log(`    ${paint.dim('$')} skillcheck matrix ./SKILL.md --models gpt-6-sol,claude-opus-5-5`);
+    console.log(`    ${paint.dim('$')} skillcheck matrix ./SKILL.md --task-suite tasks.json --models model-a,model-b --json\n`);
     return true;
   }
 
