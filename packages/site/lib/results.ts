@@ -3,21 +3,28 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { listJsonFiles, resultId, resultKey } from '../../cli/src/core/results';
+import { distinctPromptTasks, LOW_SAMPLE_TASK_THRESHOLD } from '../../cli/src/core/pipeline/sample';
 import type { EvalResult } from '../../cli/src/core/pipeline/eval';
 import type { RotReport, RotSkillReport } from '../../cli/src/rot';
 
 // Retain the old per-arm names for archived results.
 type PublishedTask = Partial<EvalResult['tasks'][number]> & {
+  prompt: string;
   arm_a_pass_rate?: number;
   arm_b_pass_rate?: number;
 };
 
-export interface LeaderboardResult extends Pick<EvalResult, 'skill' | 'config' | 'result' | 'low_sample' | 'run_date'> {
+interface PublishedRun extends Pick<EvalResult, 'skill' | 'config' | 'result' | 'low_sample' | 'run_date' | 'reproducibility'> {
+  tasks: PublishedTask[];
+  simulated?: boolean;
+}
+
+export interface LeaderboardResult extends PublishedRun {
   id: string;
   filePath: string;
   rot?: RotSkillReport;
-  tasks: PublishedTask[];
-  reproducibility: { task_suite_path: string; transcript_hashes: string[] };
+  simulated: boolean;
+  low_sample: boolean;
 }
 
 export interface LeaderboardRow {
@@ -33,15 +40,16 @@ export interface LeaderboardRow {
   tokens: number;
   value: number;
   smallSample: boolean;
+  simulated: boolean;
   rot: string;
 }
 
 // Keep prompts, explanations and transcripts out of the client-side table.
-export function leaderboardRow({ id, skill, config, result, run_date, rot, low_sample }: LeaderboardResult): LeaderboardRow {
+export function leaderboardRow({ id, skill, config, result, run_date, rot, low_sample, simulated }: LeaderboardResult): LeaderboardRow {
   return {
     id, name: skill.name, domain: skill.domain, source: skill.source, model: config.runner_model, date: run_date,
     verdict: result.verdict, effect: result.effect_pp, interval: result.ci_pp, tokens: result.token_overhead,
-    value: result.value_per_1k_tokens, smallSample: result.low_sample ?? low_sample ?? false,
+    value: result.value_per_1k_tokens, smallSample: low_sample, simulated,
     rot: rot?.status ?? 'untracked'
   };
 }
@@ -74,8 +82,9 @@ function rotReportPath(root: string): string {
   return configuredPath(root, process.env.SKILLCHECK_ROT_REPORT ?? 'results/rot/report.json');
 }
 
-function isLeaderboardResult(value: unknown): value is Omit<LeaderboardResult, 'id' | 'filePath'> {
-  const candidate = value as Partial<LeaderboardResult>;
+function isLeaderboardResult(value: unknown): value is PublishedRun {
+  const candidate = value as Partial<PublishedRun>;
+  const suite = candidate?.reproducibility?.task_suite_path;
   return typeof candidate?.skill?.name === 'string' && typeof candidate.config?.runner_model === 'string'
     && typeof candidate.skill.source === 'string' && typeof candidate.skill.commit_hash === 'string'
     && typeof candidate.skill.domain === 'string' && typeof candidate.run_date === 'string'
@@ -84,12 +93,13 @@ function isLeaderboardResult(value: unknown): value is Omit<LeaderboardResult, '
     && Number.isFinite(candidate.result.with_skill_pass) && Number.isFinite(candidate.result.no_skill_pass)
     && Number.isFinite(candidate.result.token_overhead) && Number.isFinite(candidate.result.value_per_1k_tokens)
     && ['helps', 'harms', 'placebo'].includes(candidate.result.verdict)
-    && Array.isArray(candidate.tasks) && candidate.tasks.every(task =>
+    && Array.isArray(candidate.tasks) && candidate.tasks.length > 0 && candidate.tasks.every(task =>
       typeof task?.id === 'string' && typeof task.prompt === 'string' && typeof task.criterion === 'string'
       && Number.isFinite(task.with_skill_pass_rate ?? task.arm_a_pass_rate)
       && Number.isFinite(task.no_skill_pass_rate ?? task.arm_b_pass_rate))
-    && typeof candidate.reproducibility?.task_suite_path === 'string'
-    && Array.isArray(candidate.reproducibility.transcript_hashes);
+    && (suite === undefined || typeof suite === 'string')
+    && Array.isArray(candidate.reproducibility?.transcript_hashes)
+    && candidate.reproducibility.transcript_hashes.every(hash => typeof hash === 'string');
 }
 
 function isRotReport(value: unknown): value is RotReport {
@@ -108,7 +118,7 @@ async function loadRotByKey(root: string): Promise<Map<string, RotSkillReport>> 
   }
 }
 
-export async function loadResults(): Promise<LeaderboardResult[]> {
+async function readResults(): Promise<LeaderboardResult[]> {
   const root = repoRoot();
   const files = await listJsonFiles(resultsDir(root));
   const rotByKey = await loadRotByKey(root);
@@ -125,15 +135,28 @@ export async function loadResults(): Promise<LeaderboardResult[]> {
       continue;
     }
     const relative = path.relative(root, file);
+    const simulated = parsed.skill.commit_hash === 'simulated' || parsed.simulated === true;
     results.push({
       ...parsed,
       id: resultId(parsed.skill.name, relative),
       filePath: relative,
-      rot: rotByKey.get(resultKey(parsed))
+      simulated,
+      low_sample: parsed.result.low_sample === true || parsed.low_sample === true
+        || distinctPromptTasks(parsed.tasks).length < LOW_SAMPLE_TASK_THRESHOLD,
+      rot: simulated ? undefined : rotByKey.get(resultKey(parsed))
     });
   }
 
   return results.sort((a, b) => b.result.effect_pp - a.result.effect_pp || a.skill.name.localeCompare(b.skill.name));
+}
+
+// Every detail page in a static export shares the same inputs. Read them once
+// per build worker, while keeping local development responsive to new files.
+let buildResults: Promise<LeaderboardResult[]> | undefined;
+
+export function loadResults(): Promise<LeaderboardResult[]> {
+  if (process.env.NODE_ENV !== 'production') return readResults();
+  return buildResults ??= readResults();
 }
 
 export async function loadResult(id: string): Promise<LeaderboardResult | undefined> {

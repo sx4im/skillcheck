@@ -64,9 +64,17 @@ jobs:
           help_out="$(node dist/bin/skillcheck.js --help)"
           grep -q "Usage" <<< "$help_out"
 
-  windows-build:
-    name: Windows build and test
-    runs-on: windows-latest
+  platform-build:
+    name: ${{ matrix.platform }} build and test
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Windows
+            runner: windows-latest
+          - platform: macOS
+            runner: macos-latest
     permissions:
       contents: read
     steps:
@@ -84,6 +92,7 @@ jobs:
       - run: npm run build
       - run: node dist/bin/skillcheck.js --version
       - run: node dist/bin/skillcheck.js --help
+      - run: node dist/bin/skillcheck.js check dashboard/guides/test-skill-md/SKILL.md --task-suite dashboard/guides/test-skill-md/tasks.json --dry-run --json
 
   package:
     name: Package validation
@@ -133,7 +142,8 @@ jobs:
       - name: Inspect the publish tarball
         run: |
           set -euo pipefail
-          files="$(npm pack --dry-run --json | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{for(const f of JSON.parse(d)[0].files)console.log(f.path)})")"
+          # npm 12 keys pack results by package name. Older versions return an array.
+          files="$(npm pack --dry-run --json | jq -r '.[].files[].path')"
           echo "$files"
           grep -qx "dist/bin/skillcheck.js" <<< "$files"
           grep -qx "README.md" <<< "$files"

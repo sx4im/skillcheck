@@ -3,9 +3,10 @@ import { leaderboardRow, loadResults } from '../lib/results';
 
 export default async function HomePage() {
   const results = await loadResults();
+  const measured = results.filter(run => !run.simulated);
   const counts = { helps: 0, placebo: 0, harms: 0 };
   const rot = new Set<string>();
-  for (const run of results) {
+  for (const run of measured) {
     counts[run.result.verdict]++;
     if (run.rot?.status === 'rot') rot.add(run.rot.key);
   }
@@ -14,17 +15,18 @@ export default async function HomePage() {
     <main className="shell">
       <header>
         <h1>Evaluation results</h1>
-        <p>Compare pass rates with and without each skill. Select a run to inspect its tasks, models and verification command.</p>
+        <p>Compare pass rates with and without each skill. Select a run to inspect its tasks, models and reproducibility details.</p>
       </header>
       {results.length ? (
         <>
-          <div className="grid">
-            <div><strong>{results.length}</strong>Runs</div>
+          {measured.length !== results.length && <p>Simulated runs are examples and do not count toward measured totals.</p>}
+          {measured.length > 0 && <div className="grid">
+            <div><strong>{measured.length}</strong>Measured runs</div>
             <div><strong className="helps">{counts.helps}</strong>Helps</div>
             <div><strong className="placebo">{counts.placebo}</strong>Placebo</div>
             <div><strong className="harms">{counts.harms}</strong>Harms</div>
-            {results.some(run => run.rot) && <div><strong>{rot.size}</strong>Rot flags</div>}
-          </div>
+            {measured.some(run => run.rot) && <div><strong>{rot.size}</strong>Rot flags</div>}
+          </div>}
           <LeaderboardTable results={results.map(leaderboardRow)} />
         </>
       ) : (

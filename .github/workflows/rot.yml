@@ -4,6 +4,14 @@ on:
   schedule:
     - cron: "17 5 * * 1"
   workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/rot.yml'
+      - 'fixtures/m4/**'
+      - 'packages/site/**'
+      - 'packages/cli/src/rot.ts'
+      - 'packages/cli/src/demo.ts'
+      - 'packages/cli/src/core/results.ts'
 
 permissions:
   contents: read
@@ -26,18 +34,27 @@ jobs:
       - run: npm run build
 
       # Live model reruns are performed by users locally with their own provider.
-      - name: Verify simulated model drift and its published page
+      - name: Verify simulated model drift and the offline demo in the static export
         run: |
           set -euo pipefail
           report="$RUNNER_TEMP/skillcheck-rot-report.json"
+          node dist/bin/skillcheck.js demo --output fixtures/m4/results/demo.json
           node dist/bin/skillcheck.js rot \
             --results fixtures/m4/results \
             --output "$report" \
             --model simulated/new-runner-model
+          jq -e '.summary.skills == 1 and .summary.rot == 1' "$report"
           SKILLCHECK_RESULTS_DIR=fixtures/m4/results \
             SKILLCHECK_ROT_REPORT="$report" \
             npm run site:build
           page=packages/site/out/skill/m4-rot-canary-fixtures-m4-results-new-model-nextjs/index.html
+          # Both observations must render, even if the history heading changes.
           grep -q 'Rot flagged' "$page"
-          grep -q 'Rot Timeline' "$page"
+          grep -q 'baseline-nextjs.json' "$page"
           grep -q 'simulated/new-runner-model' "$page"
+          demo=packages/site/out/skill/api-documentation-fixtures-m4-results-demo/index.html
+          grep -q 'Simulated run' "$demo"
+          if grep -q 'skillcheck verify' "$demo"; then
+            echo "::error::The simulated demo cannot be verified"
+            exit 1
+          fi

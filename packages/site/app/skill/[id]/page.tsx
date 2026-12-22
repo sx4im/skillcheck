@@ -19,6 +19,7 @@ export default async function SkillDetailPage({ params }: { params: Promise<{ id
   if (!result) {
     notFound();
   }
+  const suite = result.reproducibility.task_suite_path?.trim();
 
   return (
     <main className="shell">
@@ -26,7 +27,8 @@ export default async function SkillDetailPage({ params }: { params: Promise<{ id
       <header>
         <h1>{result.skill.name}</h1>
         <p>{result.skill.domain}</p>
-        {(result.result.low_sample ?? result.low_sample) && <p className="placebo">Small sample. Test more distinct tasks before drawing conclusions.</p>}
+        {result.simulated && <p className="placebo">Simulated run. These example scores cannot be verified.</p>}
+        {result.low_sample && <p className="placebo">Small sample. Test more distinct tasks before drawing conclusions.</p>}
       </header>
       <section className="grid">
         <div><strong>{effect(result.result.effect_pp)}</strong>95% CI [{result.result.ci_pp.join(', ')}]</div>
@@ -37,11 +39,15 @@ export default async function SkillDetailPage({ params }: { params: Promise<{ id
       <section className="panel">
         <h2>Reproducibility</h2>
         <p><strong>Result JSON:</strong> <code>{result.filePath}</code></p>
-        <p><strong>Task suite:</strong> <code>{result.reproducibility.task_suite_path}</code></p>
-        <p><strong>Verify command:</strong> <code>skillcheck verify {result.filePath}</code></p>
+        {!result.simulated && (suite ? (
+          <>
+            <p><strong>Task suite</strong> <code>{suite}</code></p>
+            <p><strong>Verify command</strong> <code>skillcheck verify {result.filePath}</code></p>
+          </>
+        ) : <p>Verification requires a saved task suite. This report has no suite path.</p>)}
         <p><strong>Runner:</strong> <code>{result.config.runner_model}</code></p>
-        <p><strong>Grader:</strong> <code>{result.config.grader_model}</code></p>
-        <p><strong>Generator:</strong> <code>{result.config.generator_model}</code></p>
+        {typeof result.config.grader_model === 'string' && <p><strong>Grader</strong> <code>{result.config.grader_model}</code></p>}
+        {typeof result.config.generator_model === 'string' && <p><strong>Generator</strong> <code>{result.config.generator_model}</code></p>}
       </section>
       <section className="panel table-scroll" tabIndex={0} aria-label="Task detail">
         <h2>Tasks</h2>
@@ -68,7 +74,7 @@ export default async function SkillDetailPage({ params }: { params: Promise<{ id
           </tbody>
         </table>
       </section>
-      <section className="panel table-scroll" tabIndex={0} aria-label="Rot history">
+      {!result.simulated && <section className="panel table-scroll" tabIndex={0} aria-label="Rot history">
         <h2>Rot history</h2>
         {result.rot ? (
           <table>
@@ -99,11 +105,11 @@ export default async function SkillDetailPage({ params }: { params: Promise<{ id
         {result.rot?.status === 'rot' ? (
           <p className="rot-alert">Rot flagged: this skill previously helped and the latest run is {result.rot.latest.verdict}.</p>
         ) : null}
-      </section>
-      <section className="panel">
+      </section>}
+      {result.reproducibility.transcript_hashes.length > 0 && <section className="panel">
         <h2>Transcript hashes</h2>
         <pre>{result.reproducibility.transcript_hashes.join('\n')}</pre>
-      </section>
+      </section>}
     </main>
   );
 }

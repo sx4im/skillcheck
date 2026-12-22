@@ -60,7 +60,10 @@ export function LeaderboardTable({ results }: { results: LeaderboardRow[] }) {
             <tbody>
               {filtered.map(run => (
                 <tr key={run.id}>
-                  <td><Link href={`/skill/${run.id}/`}>{run.name}</Link><small>{run.domain}</small></td>
+                  <td>
+                    <Link href={`/skill/${run.id}/`}>{run.name}{run.simulated && ' (simulated)'}</Link>
+                    <small>{run.domain}</small>
+                  </td>
                   <td>{effect(run.effect)}<small>{run.interval.join(' to ')} pp</small></td>
                   <td className={run.verdict}>{run.verdict}{run.smallSample && <small>Small sample</small>}</td>
                   <td>{run.model}</td>
