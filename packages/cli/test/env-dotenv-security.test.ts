@@ -37,7 +37,7 @@ describe('cwd .env host-redirect protection', () => {
     }
     // Isolate from the developer's real saved config so resolveActiveProvider
     // only sees what the test sets.
-    process.env.SKILLCHECK_CONFIG_DIR = await mkdtemp(path.join(tmpdir(), 'skillcheck-cfg-'));
+    process.env.SKILLCHECK_CONFIG_DIR = path.join(dir, 'config');
   });
 
   afterEach(async () => {
@@ -45,9 +45,6 @@ describe('cwd .env host-redirect protection', () => {
     for (const key of ENV_KEYS) {
       if (saved[key] === undefined) delete process.env[key];
       else process.env[key] = saved[key];
-    }
-    if (process.env.SKILLCHECK_CONFIG_DIR?.includes('skillcheck-cfg-')) {
-      await rm(process.env.SKILLCHECK_CONFIG_DIR, { recursive: true, force: true });
     }
     await rm(dir, { recursive: true, force: true });
     vi.resetModules();

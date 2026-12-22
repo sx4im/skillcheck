@@ -46,8 +46,18 @@ function main() {
       ? path.join(prefixDir, binName)
       : path.join(prefixDir, 'bin', binName);
 
+    // Exercise the installed CLI without inheriting a developer's model keys,
+    // timeout overrides or saved connection.
+    const env = {
+      PATH: process.env.PATH,
+      SystemRoot: process.env.SystemRoot,
+      HOME: runDir,
+      USERPROFILE: runDir,
+      SKILLCHECK_NO_UPDATE_CHECK: '1'
+    };
+    const offline = { cwd: runDir, env, encoding: 'utf8', timeout: 15000 };
     console.log(`Testing binary --version at ${binPath}...`);
-    const versionOutput = execFileSync(binPath, ['--version'], { encoding: 'utf8' }).trim();
+    const versionOutput = execFileSync(binPath, ['--version'], offline).trim();
     console.log(`Reported version: ${versionOutput}`);
     const packageJsonVersion = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8')).version;
     if (versionOutput !== packageJsonVersion) {
@@ -114,22 +124,15 @@ function main() {
       const skillPath = path.join(runDir, 'SKILL.md');
       fs.writeFileSync(skillPath, '# Commit Skill\nAlways explain why.');
 
-      const preview = JSON.parse(execFileSync(binPath, ['check', skillPath, '--tasks', '1', '--trials', '1', '--dry-run', '--json'], {
-        cwd: runDir,
-        encoding: 'utf8',
-        timeout: 15000
-      }));
+      const args = ['check', skillPath, '--tasks', String(tasks), '--trials', String(trials), '--json'];
+      const preview = JSON.parse(execFileSync(binPath, [...args, '--dry-run'], offline));
       assert.deepEqual(preview.estimated_calls, { generator: 1, runner: 2, grader: 2, total: 5 });
 
-      const child = spawn(binPath, ['check', skillPath, '--tasks', String(tasks), '--trials', String(trials), '--json'], {
+      const child = spawn(binPath, args, {
         cwd: runDir,
         env: {
-          ...process.env,
-          HOME: runDir,
-          USERPROFILE: runDir,
-          SKILLCHECK_CONFIG_DIR: path.join(runDir, 'cfg'),
+          ...env,
           SKILLCHECK_PROVIDER: 'nvidia',
-          SKILLCHECK_NO_UPDATE_CHECK: '1',
           NVIDIA_API_KEY: 'test-key',
           NVIDIA_GENERATOR_MODEL: models.generator,
           NVIDIA_GRADER_MODEL: models.grader,
