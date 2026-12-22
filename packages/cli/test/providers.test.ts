@@ -48,7 +48,7 @@ describe('providers abstraction', () => {
     );
   });
 
-  it('fetches models for Google Gemini with key query parameter', async () => {
+  it('authenticates Gemini model discovery only through the API key header', async () => {
     const mockFetch = vi.fn().mockResolvedValue(Response.json({
       models: [{ name: 'models/gemini-1.5-pro', displayName: 'Gemini 1.5 Pro' }]
     }));
@@ -57,9 +57,10 @@ describe('providers abstraction', () => {
     const models = await fetchProviderModels('gemini', 'gemini-key');
     expect(models).toEqual([{ id: 'gemini-1.5-pro', name: 'Gemini 1.5 Pro' }]);
     expect(mockFetch).toHaveBeenCalledWith(
-      'https://generativelanguage.googleapis.com/v1beta/models?key=gemini-key',
+      'https://generativelanguage.googleapis.com/v1beta/models',
       expect.objectContaining({
-        method: 'GET'
+        method: 'GET',
+        headers: expect.objectContaining({ 'x-goog-api-key': 'gemini-key' })
       })
     );
   });
@@ -126,7 +127,7 @@ describe('providers abstraction', () => {
 
     const models = await fetchProviderModels('gemini', 'key');
     expect(models.map(({ id }) => id)).toEqual(['gemini-test', 'gemma-test']);
-    expect(new URL(fetch.mock.calls[1]![0]).searchParams.get('pageToken')).toBe('next+token');
+    expect([...new URL(fetch.mock.calls[1]![0]).searchParams]).toEqual([['pageToken', 'next+token']]);
   });
 
   it('rejects a repeated model cursor instead of looping or returning a partial catalog', async () => {
@@ -223,6 +224,13 @@ describe('providers abstraction', () => {
       maxTokens: 100
     });
     expect(geminiRes.content).toBe('{"status":"ok"}');
+    expect(geminiFetch).toHaveBeenCalledWith(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-pro:generateContent',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({ 'x-goog-api-key': 'test-key' })
+      })
+    );
   });
 
   it('forwards defaultHeaders on Anthropic and Gemini clients (run metering)', async () => {

@@ -4,6 +4,7 @@ export default defineConfig({
   test: {
     include: ['packages/cli/test/**/*.test.ts'],
     exclude: ['dist/**', 'node_modules/**'],
+    setupFiles: ['packages/cli/test/setup.ts'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov'],

@@ -24,7 +24,7 @@ export class OpenAiCompatClient implements LlmClient {
   }
 
   async complete(request: CompletionRequest): Promise<CompletionResponse> {
-    let body: Record<string, unknown> = {
+    const body: Record<string, unknown> = {
       model: request.model,
       messages: request.messages,
       temperature: request.temperature,
@@ -41,17 +41,17 @@ export class OpenAiCompatClient implements LlmClient {
       'content-type': 'application/json'
     };
     let result = await this.requests.post(this.endpoint, headers, JSON.stringify(body));
-    // Newer OpenAI models take max_completion_tokens and reject max_tokens; retry once with the name they accept.
-    if (rejectedParameter(result, 'max_tokens')) {
-      const { max_tokens: maxTokens, ...rest } = body;
-      body = { ...rest, max_completion_tokens: maxTokens };
+    // Providers may reject these parameters in either order. Change each at most once.
+    for (let retry = 0; retry < 2 && !result.ok; retry += 1) {
+      if ('max_tokens' in body && rejectedParameter(result, 'max_tokens')) {
+        body.max_completion_tokens = body.max_tokens;
+        delete body.max_tokens;
+      } else if ('temperature' in body && rejectedParameter(result, 'temperature')) {
+        delete body.temperature;
+      } else {
+        break;
+      }
       result = await this.requests.post(this.endpoint, headers, JSON.stringify(body));
-    }
-    // Some models reject an explicit temperature; retry once without it.
-    if (rejectedParameter(result, 'temperature')) {
-      const retry = { ...body };
-      delete retry.temperature;
-      result = await this.requests.post(this.endpoint, headers, JSON.stringify(retry));
     }
     const data = responseObject(result, 'Model provider', this.config.apiKey);
     const choice = Array.isArray(data.choices) ? data.choices[0] as { message?: unknown } | undefined : undefined;

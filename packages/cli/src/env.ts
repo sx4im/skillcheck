@@ -4,9 +4,9 @@ import { registerSecret } from './core/security/output.js';
 import dotenv from 'dotenv';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { isProviderType, type ProviderConfig, type ProviderType } from './providers/types.js';
+import { isProviderType, providerTypes, type ProviderConfig, type ProviderType } from './providers/types.js';
 import { DEFAULT_PROVIDER_BASE_URLS, DEFAULT_PROVIDER_MODELS } from './providers/providers.js';
-import { loadUserConfig } from './config.js';
+import { loadUserConfig, type SkillcheckUserConfig } from './config.js';
 
 // The current directory's .env is convenient for API keys, but it must never
 // decide where those keys are sent. A cloned repo could ship a .env that
@@ -56,69 +56,63 @@ function readEnv(name: string): string | undefined {
   return value || undefined;
 }
 
-function selectProvider(): { provider: ProviderType; apiKey: string; baseUrl: string; source: string } {
-  // 1. Direct NVIDIA key (legacy direct mode - highest priority)
-  const nvidiaApiKey = readEnv('NVIDIA_API_KEY');
-  if (nvidiaApiKey) {
-    return {
-      provider: 'nvidia',
-      source: 'NVIDIA_API_KEY',
-      apiKey: nvidiaApiKey,
-      baseUrl: readEnv('NVIDIA_BASE_URL') ?? DEFAULT_PROVIDER_BASE_URLS.nvidia
-    };
-  }
+export interface ActiveProvider {
+  provider: ProviderType;
+  apiKey: string;
+  baseUrl: string;
+  source: string;
+}
 
-  // 2. Explicit provider set via SKILLCHECK_PROVIDER
-  const explicitProvider = readEnv('SKILLCHECK_PROVIDER');
-  if (explicitProvider && !isProviderType(explicitProvider)) {
-    throw new ConfigError('SKILLCHECK_PROVIDER names an unsupported provider.');
+function environmentUrl(provider: ProviderType): string {
+  return readEnv(`${provider.toUpperCase()}_BASE_URL`) ?? DEFAULT_PROVIDER_BASE_URLS[provider];
+}
+
+function environmentProvider(provider: ProviderType, explicit = false): ActiveProvider | undefined {
+  const keys = [`${provider.toUpperCase()}_API_KEY`];
+  if (provider === 'gemini') keys.push('GOOGLE_API_KEY');
+  if (explicit) keys.push('SKILLCHECK_PROVIDER_KEY');
+  for (const source of keys) {
+    const apiKey = readEnv(source);
+    if (apiKey) return { provider, source, apiKey, baseUrl: environmentUrl(provider) };
   }
-  if (isProviderType(explicitProvider)) {
-    const keyEnv = `${explicitProvider.toUpperCase()}_API_KEY`;
-    const urlEnv = `${explicitProvider.toUpperCase()}_BASE_URL`;
-    const apiKey = readEnv(keyEnv) ?? readEnv('SKILLCHECK_PROVIDER_KEY');
-    if (apiKey) {
-      return {
-        provider: explicitProvider,
-        source: readEnv(keyEnv) ? keyEnv : 'SKILLCHECK_PROVIDER_KEY',
-        apiKey,
-        baseUrl: readEnv(urlEnv) ?? DEFAULT_PROVIDER_BASE_URLS[explicitProvider]
-      };
+  return undefined;
+}
+
+function matchesConnection(saved: SkillcheckUserConfig, provider: ProviderType, url: string): boolean {
+  // Hosted OpenAI and local servers share an adapter but not credentials or model IDs.
+  return saved.provider === provider && baseUrl(saved.providerBaseUrl ?? DEFAULT_PROVIDER_BASE_URLS[provider]) === baseUrl(url);
+}
+
+function selectProvider(saved: SkillcheckUserConfig): ActiveProvider {
+  const selected = readEnv('SKILLCHECK_PROVIDER');
+  if (selected) {
+    if (!isProviderType(selected)) throw new ConfigError('SKILLCHECK_PROVIDER names an unsupported provider.');
+    const requested = environmentProvider(selected, true);
+    if (requested) return requested;
+    // An explicit selection must never fall through to a different account or interactive setup.
+    if (!saved.providerKey || !matchesConnection(saved, selected, environmentUrl(selected))) {
+      throw new ConfigError(
+        `No credential for the selected ${selected} endpoint. Set ${selected.toUpperCase()}_API_KEY or SKILLCHECK_PROVIDER_KEY, or run \`skillcheck setup\`.`
+      );
     }
+  } else {
+    // Preserve legacy direct NVIDIA priority only during automatic selection.
+    const direct = environmentProvider('nvidia');
+    if (direct) return direct;
   }
 
-  // 3. Saved provider or local endpoint from setup.
-  const userConfig = loadUserConfig();
-  if (userConfig.provider && userConfig.providerKey) {
+  if (saved.provider && saved.providerKey) {
     return {
-      provider: userConfig.provider,
+      provider: saved.provider,
       source: 'saved config',
-      apiKey: userConfig.providerKey,
-      baseUrl: userConfig.providerBaseUrl ?? DEFAULT_PROVIDER_BASE_URLS[userConfig.provider]
+      apiKey: saved.providerKey,
+      baseUrl: saved.providerBaseUrl ?? DEFAULT_PROVIDER_BASE_URLS[saved.provider]
     };
   }
 
-  // 4. Other provider environment keys.
-  const envProviders: { provider: ProviderType; keyEnv: string; urlEnv: string }[] = [
-    { provider: 'openai', keyEnv: 'OPENAI_API_KEY', urlEnv: 'OPENAI_BASE_URL' },
-    { provider: 'anthropic', keyEnv: 'ANTHROPIC_API_KEY', urlEnv: 'ANTHROPIC_BASE_URL' },
-    { provider: 'gemini', keyEnv: 'GEMINI_API_KEY', urlEnv: 'GEMINI_BASE_URL' },
-    { provider: 'gemini', keyEnv: 'GOOGLE_API_KEY', urlEnv: 'GEMINI_BASE_URL' },
-    { provider: 'groq', keyEnv: 'GROQ_API_KEY', urlEnv: 'GROQ_BASE_URL' },
-    { provider: 'mistral', keyEnv: 'MISTRAL_API_KEY', urlEnv: 'MISTRAL_BASE_URL' },
-    { provider: 'openrouter', keyEnv: 'OPENROUTER_API_KEY', urlEnv: 'OPENROUTER_BASE_URL' }
-  ];
-
-  for (const ep of envProviders) {
-    const apiKey = readEnv(ep.keyEnv);
-    if (apiKey) {
-      return {
-        provider: ep.provider,
-        source: ep.keyEnv,
-        apiKey,
-        baseUrl: readEnv(ep.urlEnv) ?? DEFAULT_PROVIDER_BASE_URLS[ep.provider]
-      };
-    }
+  for (const provider of providerTypes) {
+    const automatic = environmentProvider(provider);
+    if (automatic) return automatic;
   }
 
   throw new AuthError(
@@ -126,25 +120,18 @@ function selectProvider(): { provider: ProviderType; apiKey: string; baseUrl: st
   );
 }
 
-export function resolveActiveProvider(): { provider: ProviderType; apiKey: string; baseUrl: string; source: string } {
-  const active = selectProvider();
+export function resolveActiveProvider(saved = loadUserConfig()): ActiveProvider {
+  const active = selectProvider(saved);
   registerSecret(active.apiKey);
   return { ...active, baseUrl: baseUrl(active.baseUrl) };
 }
 
-function resolveModel(provider: ProviderType, role: 'GENERATOR' | 'GRADER' | 'RUNNER'): string {
-  const providerPrefix = provider.toUpperCase();
-  const userConfig = loadUserConfig();
-
-  const roleKey = role === 'GENERATOR' ? 'generatorModel' : role === 'RUNNER' ? 'runnerModel' : 'graderModel';
-  const configModel = userConfig[roleKey];
-
+function resolveModel(provider: ProviderType, role: 'GENERATOR' | 'GRADER' | 'RUNNER', savedModel?: string): string {
   return (
-    readEnv(`${providerPrefix}_${role}_MODEL`) ??
-    readEnv(`NVIDIA_${role}_MODEL`) ??
+    readEnv(`${provider.toUpperCase()}_${role}_MODEL`) ??
     readEnv(`SKILLCHECK_${role}_MODEL`) ??
     readEnv('SKILLCHECK_MODEL') ??
-    configModel ??
+    savedModel ??
     DEFAULT_PROVIDER_MODELS[provider]
   );
 }
@@ -155,7 +142,9 @@ type ResolvedProviderConfig = ProviderConfig &
   Required<Pick<ProviderConfig, 'baseUrl' | 'timeoutMs' | 'requestDelayMs' | 'maxAttempts' | 'maxRetryDelayMs'>>;
 
 export function loadProviderConfig(): ResolvedProviderConfig {
-  const active = resolveActiveProvider();
+  const saved = loadUserConfig();
+  const active = resolveActiveProvider(saved);
+  const models = matchesConnection(saved, active.provider, active.baseUrl) ? saved : undefined;
 
   const timeoutMs = Number(process.env.NVIDIA_TIMEOUT_MS?.trim() || process.env.SKILLCHECK_TIMEOUT_MS?.trim() || 120000);
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
@@ -185,9 +174,9 @@ export function loadProviderConfig(): ResolvedProviderConfig {
     requestDelayMs,
     maxAttempts,
     maxRetryDelayMs,
-    generatorModel: resolveModel(active.provider, 'GENERATOR'),
-    graderModel: resolveModel(active.provider, 'GRADER'),
-    runnerModel: resolveModel(active.provider, 'RUNNER')
+    generatorModel: resolveModel(active.provider, 'GENERATOR', models?.generatorModel),
+    graderModel: resolveModel(active.provider, 'GRADER', models?.graderModel),
+    runnerModel: resolveModel(active.provider, 'RUNNER', models?.runnerModel)
   };
 }
 

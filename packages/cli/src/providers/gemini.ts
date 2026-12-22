@@ -54,7 +54,7 @@ export class GeminiClient implements LlmClient {
 
     if (!/^(?:(?:models|tunedModels)\/)?[\w.-]+$/.test(request.model)) throw new ValidationError('Invalid Gemini model ID.');
     const modelName = request.model.includes('/') ? request.model : 'models/' + request.model;
-    const url = `${this.baseUrl}/${modelName}:generateContent?key=${encodeURIComponent(this.apiKey)}`;
+    const url = `${this.baseUrl}/${modelName}:generateContent`;
 
     const payload = {
       system_instruction: systemInstructionText ? { parts: [{ text: systemInstructionText }] } : undefined,

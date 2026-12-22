@@ -24,8 +24,7 @@ const dispatcher = new Agent({ connect: { lookup: safeLookup } });
 
 export async function providerFetch(input: string, init: RequestInit): Promise<Response> {
   const destination = new URL(input);
-  // Query parameters constructed by an adapter can carry its API credential.
-  // Only base URLs are user-controlled and subject to the query restriction.
+  // Adapters add pagination cursors after validating the query-free base URL.
   destination.search = '';
   validateEndpoint(destination.href);
   const options = { ...init, redirect: 'manual' as const, dispatcher };

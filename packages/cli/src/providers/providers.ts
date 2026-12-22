@@ -88,7 +88,6 @@ export async function fetchProviderModels(
   if (provider === 'openrouter' && (url.hostname === 'openrouter.ai' || url.hostname.endsWith('.openrouter.ai'))) {
     url.pathname += '/user';
   }
-  if (provider === 'gemini') url.searchParams.set('key', apiKey);
 
   const signal = AbortSignal.timeout(PROVIDER_TIMEOUT_MS);
   const models = new Map<string, ModelInfo>();

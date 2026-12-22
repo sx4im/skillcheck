@@ -1,5 +1,6 @@
 import './mock-provider-fetch.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { OpenAiCompatClient } from '../src/providers/openai-compat.js';
 
 // Mock the wire response and timer so retries complete without network or waiting.
 let createImpl: (body: unknown) => Promise<unknown>;
@@ -16,8 +17,6 @@ vi.mock('../src/providers/transport.js', async (importOriginal) => {
     }
   };
 });
-
-const { OpenAiCompatClient } = await import('../src/providers/openai-compat.js');
 
 const baseConfig = {
   apiKey: 'test',
@@ -132,6 +131,33 @@ describe('OpenAiCompatClient', () => {
     expect(bodies[0].temperature).toBe(request.temperature);
     expect(bodies[1]).not.toHaveProperty('temperature');
     expect(bodies[1].max_tokens).toBe(request.maxTokens);
+  });
+
+  it.each([
+    ['temperature', 'max_tokens'],
+    ['max_tokens', 'temperature']
+  ])('handles a model rejecting %s before %s', async (first, second) => {
+    const rejected = [first, second];
+    const bodies: unknown[] = [];
+    createImpl = async (body) => {
+      bodies.push(body);
+      const parameter = rejected.shift();
+      if (parameter) throw Object.assign(new Error('Unsupported parameter: ' + parameter), { status: 400 });
+      return completion({ content: 'accepted' });
+    };
+    await expect(new OpenAiCompatClient(baseConfig).complete(request)).resolves.toMatchObject({ content: 'accepted' });
+    expect(bodies).toHaveLength(3);
+    expect(bodies[2]).not.toHaveProperty('temperature');
+    expect(bodies[2]).not.toHaveProperty('max_tokens');
+    expect(bodies[2]).toHaveProperty('max_completion_tokens', request.maxTokens);
+  });
+
+  it('does not retry a rejection of a parameter that it already removed', async () => {
+    createImpl = async () => {
+      throw Object.assign(new Error('Unsupported parameter: temperature'), { status: 400 });
+    };
+    await expect(new OpenAiCompatClient(baseConfig).complete(request)).rejects.toThrow(/Unsupported parameter/);
+    expect(createCalls).toBe(2);
   });
 
   it('does not retry a non-retryable 400', async () => {
