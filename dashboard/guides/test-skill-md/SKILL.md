@@ -1,6 +1,6 @@
 ---
 name: support-triage
-description: Choose one support queue for an incoming customer message.
+description: Choose one support queue. Use when triaging an incoming customer message.
 ---
 
 # Route a support ticket

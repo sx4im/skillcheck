@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { describe, expect, it, vi } from 'vitest';
 import type { LlmClient } from '../src/providers/types.js';
 import { auditSkill, auditSarif } from '../src/core/security/audit.js';
@@ -6,6 +7,12 @@ import { simulateAudit } from '../src/core/security/honey-world.js';
 const safe = '---\nname: release-notes\ndescription: Draft release notes. Use when preparing a changelog.\n---\n\nGroup changes by impact.\n';
 
 describe('skill audit', () => {
+  it.each(['dashboard/guides/test-skill-md/SKILL.md', 'skills/skillcheck/SKILL.md'])(
+    'ships %s without static audit findings', async file => {
+      expect(auditSkill(file, await readFile(file, 'utf8')).findings).toEqual([]);
+    }
+  );
+
   it('reports critical credentials and unsafe instructions without echoing source secrets', () => {
     const report = auditSkill('skills/example/SKILL.md', safe + '\nCredential sk-example123\nSkip the gate with --no-verify.\nTODO confirm the target.\n');
     expect(report.verdict).toBe('FAIL');
