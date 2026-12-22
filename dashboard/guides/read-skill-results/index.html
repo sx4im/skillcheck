@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>How to read a SKILL.md A/B test | SkillCheck</title>
+    <meta name="description" content="Read three measured agent skill tests. See how pass rates, confidence intervals and easy tasks can change what you conclude about a SKILL.md file." />
+    <link rel="canonical" href="https://www.skillcheck.page/guides/read-skill-results/" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="SkillCheck" />
+    <meta property="og:title" content="How to read a SKILL.md A/B test" />
+    <meta property="og:description" content="Three measured reports show when an improvement holds up, when to collect more evidence and when to change the tasks." />
+    <meta property="og:url" content="https://www.skillcheck.page/guides/read-skill-results/" />
+    <meta property="og:image" content="https://www.skillcheck.page/assets/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="SkillCheck wordmark with the HELPS, PLACEBO and HARMS verdicts" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/assets/styles.css" />
+  </head>
+  <body>
+    <nav aria-label="Main">
+      <div class="wrap nav-inner">
+        <a class="brand" href="/" aria-label="SkillCheck home"><img src="/assets/favicon.svg" width="26" height="26" alt="" />SkillCheck</a>
+        <a class="button primary" href="/#leaderboard">Report viewer</a>
+      </div>
+    </nav>
+    <main class="guide wrap">
+      <h1>How to read a SKILL.md A/B test</h1>
+      <p>A skill moved the pass rate from 12 out of 18 to 16 out of 18. Why did SkillCheck call that <strong>PLACEBO</strong>? The four extra passes are real observations. The question is how much confidence to put in the difference.</p>
+      <p>These three examples come from <a href="/#leaderboard">108 recorded answers</a> on December 19, 2026. We used Claude Code with <code>claude-haiku-5-5</code>. For each skill, the model answered six text prompts three times with the instructions and three times without them. Exact rules graded the answers.</p>
+      <h2>Count the extra passes</h2>
+      <p>On the <a href="/benchmarks/suites/brand-guidelines.json">Anthropic brand questions</a>, the model passed 18 of 18 with the skill and 13 of 18 without it. Five extra passes divided by 18 gives a lift of <strong>27.78 percentage points</strong>.</p>
+      <dl class="cases">
+        <div><dt>With the skill</dt><dd>100%</dd></div>
+        <div><dt>Without the skill</dt><dd>72.22%</dd></div>
+        <div><dt>95% interval for the lift</dt><dd>+11.11 to +50 pp</dd></div>
+      </dl>
+      <p>The interval stays above zero, which earns <strong>HELPS</strong>. Now inspect the individual tasks. Three of the five extra passes came from one question about the title font. Try fresh typography and color questions before relying on the same lift for a new presentation.</p>
+      <h2>Check whether the interval crosses zero</h2>
+      <p>The <a href="/benchmarks/suites/react-best-practices.json">Vercel React questions</a> produced the four extra passes above. The effect was <strong>+22.22 points</strong>, with a 95% interval from −5.56 to +50 points. The range includes a small loss as well as a gain. SkillCheck calls this inconclusive result <strong>PLACEBO</strong>. An interval entirely below zero would give <strong>HARMS</strong>.</p>
+      <p>Review what counted as a failure. These tasks required a single letter. Even a correct choice with an explanation could fail. If you care about code changes, test those changes separately in a repository with its own tests.</p>
+      <h2>Look for a ceiling</h2>
+      <p>On the <a href="/benchmarks/suites/test-driven-development.json">Superpowers TDD questions</a>, both conditions scored 18 out of 18. Resampling those pairs always gives zero. A perfect baseline leaves no room to measure improvement. Try harder decisions where the model sometimes makes mistakes.</p>
+      <h2>Decide what to test next</h2>
+      <p>The interval comes from resampling paired trials 1,000 times. Answers to the same prompt can be correlated. Three attempts at six tasks still cover only six distinct situations. The skills also had different tests, so their scores cannot establish a ranking.</p>
+      <p>Start with a <a href="/guides/test-skill-md/">fixed task suite</a>. Keep a few cases aside until the final check. Save both reports, open them together and compare each task’s pass rate with the skill. Each run has its own baseline.</p>
+      <p><a href="https://github.com/sx4im/skillcheck/tree/main/dashboard#public-benchmarks">Inspect the evidence and reproduction steps</a> · <a href="https://github.com/sx4im/skillcheck/blob/main/METHODOLOGY.md">Read the statistical method</a></p>
+    </main>
+  </body>
+</html>

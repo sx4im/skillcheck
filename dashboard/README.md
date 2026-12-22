@@ -1,6 +1,6 @@
 # SkillCheck website
 
-The public site serves static HTML, CSS, browser JavaScript and local fonts. The home page and viewer use the same measured reports. The [fixed-suite guide](guides/test-skill-md/) includes a runnable support policy and five deterministic tasks.
+The public site serves static HTML, CSS, browser JavaScript and local fonts. The home page and viewer use the same measured reports. The [fixed-suite guide](https://www.skillcheck.page/guides/test-skill-md/) includes a runnable support policy and five deterministic tasks. The [results guide](https://www.skillcheck.page/guides/read-skill-results/) walks through each measured example.
 
 The browser displays [the badge artwork](assets/verified.svg). The CLI packages this same SVG and writes a public summary only after a successful full verification. See [Badges for your repository](../README.md#badges-for-your-repository). Opening a report in the browser never triggers model calls or issues a badge.
 
@@ -16,11 +16,11 @@ npm --prefix dashboard test
 python3 -m http.server 4281 --bind 127.0.0.1 --directory dashboard
 ```
 
-Open [the local viewer](http://127.0.0.1:4281/#leaderboard), choose **Open JSON** and select `demo.json`. You can also select one or more `check --output` or `eval` reports, up to 8 MiB each. Files stay in memory in this tab. Clear files or refresh to return to the benchmarks. Unsupported reports show a file-specific error. Use `--explain` to include answer snippets.
+Open [the local viewer](http://127.0.0.1:4281/#leaderboard), choose **Open JSON** and select `demo.json`. You can also select one or more `check --output` or `eval` reports, up to 8 MiB each. When comparing edits to the same skill, save each revision under a distinct filename. The viewer shows the filename in the row and report and lets you search for it. Files stay in memory in this tab. Clear files or refresh to return to the benchmarks. Unsupported reports show a file-specific error. Use `--explain` to include answer snippets.
 
 Vercel uses `dashboard` as the root directory and the Other framework preset. No environment variables are needed. The `/leaderboard` rewrite opens the viewer, and `/health` returns static JSON. Keep the browser policy in `vercel.json` in sync with inline scripts and run `npm test` from this folder after edits.
 
-The [Next.js site](../packages/site/) is a separate build that turns selected results into static pages. Publishing that export makes task details public.
+The [Next.js site](../packages/site/) is a separate build that turns selected results into static pages. Publishing that export makes task details public. Demo reports appear as simulated examples and are excluded from measured totals.
 
 
 ## Public benchmarks

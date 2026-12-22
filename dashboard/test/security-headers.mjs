@@ -18,6 +18,18 @@ assert.deepEqual(
 
 const read = file => readFile(new URL(file, import.meta.url), 'utf8');
 const config = JSON.parse(await read('../vercel.json'));
+// Intermediaries must not inject scripts into HTML covered by our strict CSP.
+const cacheRule = config.headers.find(rule => rule.headers.some(header => header.key === 'Cache-Control'));
+const html = new RegExp('^' + cacheRule.source + '$');
+assert.equal(cacheRule.headers.find(header => header.key === 'Cache-Control').value,
+  'public, max-age=0, must-revalidate, no-transform');
+for (const path of ['/', '/index.html', '/leaderboard', '/leaderboard/sample', '/guides/test-skill-md/', '/guides/test-skill-md/index.html']) {
+  assert.match(path, html);
+}
+for (const path of ['/health', '/assets/landing.js', '/guides/test-skill-md/tasks.json', '/guides/test-skill-md/SKILL.md']) {
+  assert.doesNotMatch(path, html);
+}
+
 const headers = new Map(config.headers.find(rule => rule.source === '/(.*)').headers.map(({ key, value }) => [key, value]));
 for (const name of ['Strict-Transport-Security', 'X-Content-Type-Options', 'Referrer-Policy', 'Permissions-Policy']) {
   assert.ok(headers.has(name), `${name} applies to website routes`);

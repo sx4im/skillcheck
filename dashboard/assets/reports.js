@@ -7,7 +7,7 @@
  *   config: {runner_model: string, tasks: number, trials: number},
  *   result: {verdict: string, effect_pp: number, ci_pp: number[], with_skill_pass: number,
  *     no_skill_pass: number, token_overhead: number, low_sample?: boolean},
- *   tasks: Task[], simulated: boolean, run_date?: string
+ *   tasks: Task[], simulated: boolean, run_date?: string, filename?: string
  * }} Report
  */
 
@@ -75,12 +75,19 @@ export function parseReport(source) {
     result: {
       verdict, effect_pp: result.effect_pp, ci_pp: result.ci_pp, token_overhead: result.token_overhead,
       with_skill_pass: result.with_skill_pass, no_skill_pass: result.no_skill_pass,
-      low_sample: result.low_sample === true || data.low_sample === true || tasks.length < 5
+      low_sample: result.low_sample === true || data.low_sample === true
+        || new Set(tasks.map(task => task.prompt.trim())).size < 5
     },
     tasks: taskDetails(tasks, data.explain?.tasks),
-    simulated: skill.commit_hash === 'simulated',
+    simulated: skill.commit_hash === 'simulated' || data.simulated === true,
     run_date: text(data.run_date) ? data.run_date : undefined
   };
+}
+
+// Only the file picker supplies this label. Keep both ends of long revision names.
+function fileLabel(name) {
+  const chars = Array.from(name.replace(/[\p{Cc}\p{Bidi_Control}]/gu, '�'));
+  return chars.length > 80 ? chars.slice(0, 39).join('') + '…' + chars.slice(-40).join('') : chars.join('');
 }
 
 /** @param {File[]} files */
@@ -88,12 +95,13 @@ export async function readReports(files) {
   const loaded = [];
   const errors = [];
   for (const file of files) {
+    const filename = fileLabel(file.name);
     try {
       if (file.size === 0) throw new Error('The report is empty. Export it again and retry.');
       if (file.size > 8 * 1024 * 1024) throw new Error('Choose a report of 8 MiB or less.');
-      loaded.push(parseReport(await file.text()));
+      loaded.push({ ...parseReport(await file.text()), filename });
     } catch (cause) {
-      errors.push(file.name + ' — ' + (cause instanceof Error ? cause.message : 'Could not read file.'));
+      errors.push(filename + ' — ' + (cause instanceof Error ? cause.message : 'Could not read file.'));
     }
   }
   return { loaded, errors };
@@ -104,8 +112,8 @@ export function searchReports(reports, query) {
   // Match the readable titles on screen as well as hyphenated skill IDs.
   const normalize = value => value.trim().toLowerCase().replace(/[-_\s]+/g, ' ');
   const terms = normalize(query).split(' ').filter(Boolean);
-  return reports.filter(({ skill, config }) => {
-    const fields = [skill.name, skill.domain, config.runner_model].map(normalize);
+  return reports.filter(({ skill, config, filename }) => {
+    const fields = [skill.name, skill.domain, config.runner_model, filename ?? ''].map(normalize);
     return terms.every(term => fields.some(field => field.includes(term)));
   });
 }

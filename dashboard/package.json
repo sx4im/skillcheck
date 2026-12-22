@@ -8,7 +8,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node test/security-headers.mjs && node --test test/reports.test.mjs",
+    "test": "node test/security-headers.mjs && node --test test/discovery.test.mjs test/reports.test.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {

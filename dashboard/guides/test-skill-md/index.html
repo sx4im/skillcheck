@@ -6,6 +6,16 @@
     <title>How to test SKILL.md with a fixed task suite | SkillCheck</title>
     <meta name="description" content="Run a paired A/B test on a real SKILL.md file. Download five support tickets, score answers with exact rules and inspect where a model changes its decisions." />
     <link rel="canonical" href="https://www.skillcheck.page/guides/test-skill-md/" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="SkillCheck" />
+    <meta property="og:title" content="How to test SKILL.md with a fixed task suite" />
+    <meta property="og:description" content="Download a sample SKILL.md and five support tickets. Compare answers with and without the policy using exact grading rules." />
+    <meta property="og:url" content="https://www.skillcheck.page/guides/test-skill-md/" />
+    <meta property="og:image" content="https://www.skillcheck.page/assets/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="SkillCheck wordmark with the HELPS, PLACEBO and HARMS verdicts" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/assets/styles.css" />
   </head>
@@ -37,14 +47,16 @@
       </dl>
       <p>Each rule matches the expected label with optional surrounding whitespace. An answer like <code>SECURITY because…</code> fails because the queue importer expects a single label. This test measures both routing and output format.</p>
       <h2>3. Run the comparison</h2>
-      <p><a href="/#install">Install SkillCheck and choose a model</a>. From the folder with both files, run the command below.</p>
+      <p><a href="/#install">Install SkillCheck</a>. From the folder with both files, check the inputs and estimate the number of model requests. This step runs offline.</p>
+      <pre><code>skillcheck check ./SKILL.md --task-suite tasks.json --trials 3 --dry-run</code></pre>
+      <p>You should see 30 runner calls and zero calls for generation or grading. To run the comparison, choose a model with <code>skillcheck setup</code> and save the report.</p>
       <pre><code>skillcheck check ./SKILL.md --task-suite tasks.json --trials 3 --explain --output result.json</code></pre>
-      <p>Five tickets × three trials × two conditions produce 30 model answers. Your provider may charge for those requests. The fixed suite skips task generation and the exact-match checks run locally, so grading needs no model calls.</p>
+      <p>Five tickets × three trials × two conditions produce 30 model answers. The exact-match checks run locally. Your provider may charge for requests, including retries.</p>
       <h2>4. Find the regressions</h2>
       <p>Open <code>result.json</code> in the <a href="/#leaderboard">report viewer</a>. Select the skill and compare the answers for the unauthorized purchase. If the model was already correct without the policy, that ticket adds no benefit. If it switches from billing to security, check that the other tickets still pass.</p>
-      <p>For example, 12 passes out of 15 with the skill and 9 out of 15 without it give an effect of +20 percentage points. Those numbers illustrate the calculation. Your run will depend on the model.</p>
+      <p>For example, 12 passes out of 15 with the skill and 9 out of 15 without it give an effect of +20 percentage points. Those numbers illustrate the calculation. See <a href="/guides/read-skill-results/">how to interpret measured results</a> before deciding which rules to keep.</p>
       <h2>5. Test an edit on the same tickets</h2>
-      <p>Save the original skill. Change one rule, keep the model and suite fixed, then run again with <code>--output revised.json</code>. Open both reports together. Each effect compares a skill to its own baseline. To compare revisions, inspect the with-skill rates for the same tickets across runs.</p>
+      <p>Save the original skill. Change one rule, keep the model and suite fixed, then run again with <code>--output revised.json</code>. Select both files in the viewer. The filenames below the skill name identify each revision. Each effect compares a skill to its own baseline. To compare revisions, inspect the with-skill rates for the same tickets across runs.</p>
       <p>Five tickets are a starting point. Before shipping, add unseen examples from your actual workload with sensitive details removed. Include both ordinary cases and exceptions. More trials on the same tickets cannot tell you how the skill handles a new kind of request.</p>
       <a class="link" href="https://github.com/sx4im/skillcheck/blob/main/METHODOLOGY.md">How SkillCheck calculates the interval <span class="icon external" aria-hidden="true"></span></a>
     </main>

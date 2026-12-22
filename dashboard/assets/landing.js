@@ -25,6 +25,12 @@ function verdictBadge(verdict) {
   return element('span', 'verdict ' + verdict, verdict);
 }
 
+/** @param {Report} report */
+function reportTitle(node, report) {
+  node.textContent = benchmarkSource(report)?.title ?? report.skill.name;
+  if (report.filename) node.append(element('bdi', 'secondary', report.filename));
+}
+
 function interval(result) {
   return result.ci_pp.map(signed).join(' to ') + ' pp';
 }
@@ -45,7 +51,7 @@ function appendExamples(item, task) {
 function openReport(report, taskIndex = -1) {
   const { skill, result, tasks, config } = report;
   const evidence = benchmarkSource(report);
-  byId('report-name').textContent = skill.name;
+  reportTitle(byId('report-name'), report);
   const source = report.simulated ? 'Simulated run' : report.run_date ?? 'Local report';
   const summary = element('div', 'summary');
   summary.append(verdictBadge(result.verdict), element('strong', result.verdict, signed(result.effect_pp) + ' pp'),
@@ -210,7 +216,8 @@ function reportRow(report) {
   const { skill, config, result } = report;
   const row = element('tr');
   const evidence = benchmarkSource(report);
-  const name = element('button', 'name', evidence?.title ?? skill.name);
+  const name = element('button', 'name');
+  reportTitle(name, report);
   name.setAttribute('aria-haspopup', 'dialog');
   name.addEventListener('click', () => openReport(report));
   const title = element('td', 'skill');
@@ -256,7 +263,7 @@ function initViewer() {
     const visible = byVerdict(filter);
     rows.replaceChildren(...visible.map(reportRow));
     empty.hidden = visible.length > 0;
-    status.textContent = `Showing ${visible.length} of ${reports.length} reports`;
+    status.textContent = `Showing ${visible.length} of ${reports.length} ${reports.length === 1 ? 'report' : 'reports'}`;
   }
 
   function clearSearch() {
@@ -270,7 +277,7 @@ function initViewer() {
     reset.hidden = reports === benchmarks;
     source.textContent = reset.hidden
       ? originalSource
-      : 'Viewing local files only. Clear files to return to the public benchmarks.';
+      : 'Viewing local files only. Search by filename or clear files to return to the public benchmarks.';
     clearSearch();
   }
 
@@ -279,6 +286,7 @@ function initViewer() {
     const selection = Array.from(files.files ?? []);
     if (!selection.length) return;
     files.value = '';
+    const restoreFocus = document.activeElement === open;
     open.disabled = true;
     reset.disabled = true;
     const { loaded, errors } = await readReports(selection);
@@ -286,6 +294,8 @@ function initViewer() {
     if (loaded.length) showReports(reports === benchmarks ? loaded : [...reports, ...loaded]);
     open.disabled = false;
     reset.disabled = false;
+    // Disabling the picker drops keyboard focus. Leave it alone if the user moved on.
+    if (restoreFocus && document.activeElement === document.body) open.focus({ preventScroll: true });
   });
 
   reset.addEventListener('click', () => {

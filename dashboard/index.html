@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
 
     <title>SkillCheck | A/B test SKILL.md and agent instructions</title>
-    <meta name="description" content="SkillCheck is an open-source CLI for A/B testing SKILL.md, AGENTS.md, and CLAUDE.md files. Compare pass rates with blind grading using your own model provider or a local model." />
+    <meta name="description" content="A/B test SKILL.md, AGENTS.md and CLAUDE.md with a local model or your provider. Compare pass rates, inspect answers and try the open-source CLI without a key." />
     <link rel="canonical" href="https://www.skillcheck.page/" />
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta name="theme-color" content="#fbfbf9" media="(prefers-color-scheme: light)" />
@@ -20,19 +20,23 @@
     <meta property="og:image" content="https://www.skillcheck.page/assets/og.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="SkillCheck wordmark with the three verdicts: HELPS, PLACEBO, HARMS" />
+    <meta property="og:image:alt" content="SkillCheck wordmark with the HELPS, PLACEBO and HARMS verdicts" />
 
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="SkillCheck: A/B Test Your Agent Skills" />
     <meta name="twitter:description" content="Compare pass rates with and without your skill. Inspect individual prompts, grading criteria and confidence intervals in your browser." />
     <meta name="twitter:image" content="https://www.skillcheck.page/assets/og.png" />
+    <meta name="twitter:image:alt" content="SkillCheck wordmark with the HELPS, PLACEBO and HARMS verdicts" />
 
     <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" sizes="any" />
     <link rel="manifest" href="/site.webmanifest" />
 
-    <link rel="preload" href="/assets/fonts/geist.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/assets/fonts/newsreader-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/assets/styles.css" />
+    <link rel="preload" href="/assets/fonts/newsreader-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/assets/fonts/geist.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="modulepreload" href="/assets/benchmarks.js" />
+    <link rel="modulepreload" href="/assets/reports.js" />
+    <link rel="modulepreload" href="/assets/clipboard.js" />
 
     <script type="application/ld+json">
     {
@@ -107,12 +111,12 @@
         <div class="wrap hero-inner">
           <div class="intro">
             <h1>Does your skill actually help?</h1>
-            <p>Run the same tasks with and without your agent skill. SkillCheck grades each answer blind.</p>
+            <p>SkillCheck runs the same tasks with and without your SKILL.md, grades the answers blind and compares pass rates.</p>
             <div class="command">
-              <code id="demoCode">npx @sx4im/skillcheck@latest demo</code>
+              <code id="demoCode">npx @sx4im/skillcheck@latest demo <span>--output demo.json</span></code>
               <button class="copy" data-copy="demoCode" aria-label="Copy demo command"></button>
             </div>
-            <div class="hero-note">No API key needed for the demo. <a href="#leaderboard">Explore reports <span class="icon down" aria-hidden="true"></span></a></div>
+            <div class="hero-note">Simulated demo. No API key needed. <a href="#leaderboard">Open demo.json in the viewer <span class="icon down" aria-hidden="true"></span></a></div>
           </div>
           <section class="demo" aria-label="Measured pass rates by task" id="result">
             <div class="demo-rates">
@@ -177,7 +181,7 @@
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
                 <circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/>
               </svg>
-              <input type="search" id="search" aria-label="Search by skill, domain or model" placeholder="Search skills, domains or models" />
+              <input type="search" id="search" aria-label="Search by skill, domain, model or filename" placeholder="Search reports" />
             </label>
             <div class="filters" role="group" aria-label="Filter by verdict">
               <button data-filter="all" aria-pressed="true">All <span></span></button>
@@ -195,7 +199,7 @@
           </table>
           <p id="empty" hidden>No matching reports. <button class="link" id="clear-search">Clear filters</button></p>
         </div>
-        <p class="table-note">Select a skill to inspect each task. Effects are in percentage points (pp).</p>
+        <p class="table-note">Select a skill to inspect each task. Effects are in percentage points (pp). <a href="/guides/read-skill-results/">How to read these results</a></p>
       </section>
 
       <section class="wrap split" id="how">
@@ -250,7 +254,7 @@
             </details>
             <details name="faq" id="pricing">
               <summary>What does an evaluation cost?</summary>
-              <p>The CLI is free under the MIT license. Your provider bills for calls to OpenAI, Anthropic, Gemini, Groq, Mistral, OpenRouter, or NVIDIA NIM. You can also use a local server such as Ollama, LM Studio, or vLLM.</p>
+              <p>The CLI is free under the MIT license. Run <code>skillcheck check ./SKILL.md --dry-run</code> to estimate model calls before retries. Providers such as OpenAI, Anthropic, Gemini, Groq, Mistral, OpenRouter and NVIDIA NIM may charge for usage. You can also use a local server such as Ollama, LM Studio or vLLM.</p>
             </details>
             <details name="faq">
               <summary>Where does my data go?</summary>

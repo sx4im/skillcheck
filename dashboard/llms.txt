@@ -1,0 +1,18 @@
+# SkillCheck
+
+> Open-source Node.js CLI for paired A/B tests of SKILL.md, AGENTS.md, CLAUDE.md, Cursor rules and system prompts.
+
+SkillCheck compares text answers with and without instructions. The standard check forces the instructions on or off. The separate route command tests discovery. A PLACEBO verdict means the paired interval includes zero. The demo is simulated.
+
+## Get started
+
+- [CLI and configuration](https://github.com/sx4im/skillcheck#readme) covers installation, providers, offline checks and CI.
+- [Test a SKILL.md file](https://www.skillcheck.page/guides/test-skill-md/) includes five tasks and deterministic grading rules.
+- [Read an A/B test](https://www.skillcheck.page/guides/read-skill-results/) explains pass rates, uncertainty and ceiling effects.
+
+## Evidence and privacy
+
+- [Report viewer](https://www.skillcheck.page/#leaderboard) reads local JSON in the browser.
+- [Benchmark evidence](https://github.com/sx4im/skillcheck/tree/main/dashboard#public-benchmarks) includes recorded answers and pinned sources.
+- [Methodology](https://github.com/sx4im/skillcheck/blob/main/METHODOLOGY.md) explains the paired bootstrap and its limitations.
+- [Security policy](https://github.com/sx4im/skillcheck/blob/main/SECURITY.md) covers credentials, model requests and reporting concerns.

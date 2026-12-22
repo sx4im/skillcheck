@@ -61,6 +61,17 @@ test('preserves a simulation marker, tool and small sample warnings and only dis
   assert.doesNotMatch(JSON.stringify(parsed), /discard/);
 });
 
+test('honors a top-level simulation flag and warns on repeated prompts in old exports', () => {
+  const report = JSON.parse(benchmarkSource(benchmarks[0]).json);
+  report.simulated = true;
+  report.tasks[4].prompt = '  ' + report.tasks[0].prompt;
+  report.tasks[5].prompt = report.tasks[0].prompt + '\n';
+  const parsed = parseReport(JSON.stringify(report));
+  assert.equal(parsed.simulated, true);
+  assert.equal(parsed.result.low_sample, true);
+  assert.equal(parsed.tasks.length, 6);
+});
+
 test('matches explanation snippets by task ID and ignores malformed examples', () => {
   const report = localReport();
   const example = { pass: false, output: '<em>plain text</em>' };
@@ -99,6 +110,25 @@ test('keeps valid files if others fail and enforces the size limit before readin
   assert.equal(errors.length, 2);
   assert.match(errors[0], /bad.json.*Invalid JSON/);
   assert.match(errors[1], /large.json.*8 MiB/);
+});
+
+test('distinguishes revisions by the selected filename, regardless of report contents', async () => {
+  const json = JSON.stringify({ ...localReport(), filename: 'untrusted.json' });
+  const { loaded } = await readReports([new File([json], 'initial.json'), new File([json], 'rev-2.json')]);
+  assert.deepEqual(loaded.map(report => report.filename), ['initial.json', 'rev-2.json']);
+  assert.deepEqual(searchReports(loaded, 'brand REV_2'), [loaded[1]]);
+  assert.deepEqual(searchReports(loaded, 'untrusted.json'), []);
+});
+
+test('bounds file labels and keeps controls out of success and error messages', async () => {
+  const name = 'a'.repeat(100) + '\u202E\n-revised.json';
+  const { loaded, errors } = await readReports([
+    new File([JSON.stringify(localReport())], name), new File([], name)
+  ]);
+  const label = loaded[0].filename;
+  assert.equal(label.length, 80);
+  assert.match(label, /^a+…a+��-revised\.json$/);
+  assert.ok(errors[0].startsWith(label));
 });
 
 test('names an empty report and suggests a new export without reading it', async () => {
