@@ -1,3 +1,4 @@
+import { estimateCalls } from '../core/pipeline/calls.js';
 import { singleLine } from '../core/security/output.js';
 import process from 'node:process';
 import { createInterface } from 'node:readline/promises';
@@ -86,12 +87,8 @@ interface EffortLevel {
 const BASE_SECONDS = 120;
 const SECONDS_PER_CALL = 4.8;
 
-function callsFor(tasks: number, trials: number): number {
-  return 1 + tasks * trials * 4;
-}
-
 export function estimateLabel(tasks: number, trials: number): string {
-  const seconds = BASE_SECONDS + callsFor(tasks, trials) * SECONDS_PER_CALL;
+  const seconds = BASE_SECONDS + estimateCalls(tasks, trials).total * SECONDS_PER_CALL;
   if (seconds < 60) {
     return `~${Math.max(15, Math.round(seconds / 10) * 10)} sec`;
   }
@@ -128,7 +125,7 @@ function effortMenuLines(selected: number, eyebrow: string): string[] {
     const pointer = active ? paint.accent(SYM.pointer) : ' ';
     const name = (active ? paint.bold : paint.dim)(level.name.padEnd(9));
     const scope = width < 48 ? `${level.tasks} × ${level.trials}` : `${level.tasks} tasks × ${level.trials} trial${level.trials > 1 ? 's' : ''}`.padEnd(19);
-    const cost = width < 48 ? `${callsFor(level.tasks, level.trials)} calls` : estimateLabel(level.tasks, level.trials);
+    const cost = width < 48 ? `${estimateCalls(level.tasks, level.trials).total} calls` : estimateLabel(level.tasks, level.trials);
     const blurb = active && width >= 66 ? paint.dim('  ' + level.blurb) : '';
     lines.push(`  ${pointer} ${name} ${scope}  ${paint.accent(cost)}${blurb}`);
   }

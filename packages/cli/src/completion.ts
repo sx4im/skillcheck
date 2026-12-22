@@ -10,6 +10,8 @@ const COMMANDS = [
   { name: 'watch', desc: 'Hot-reload and re-evaluate a skill automatically on save' },
   { name: 'demo', desc: 'Score an offline example without a provider key' },
   { name: 'matrix', desc: 'Benchmark a skill across multiple models side-by-side' },
+  { name: 'compare', desc: 'Compare runner models on the same tasks (alias for matrix)' },
+  { name: 'completion', desc: 'Generate a Bash, Zsh or Fish completion script' },
   { name: 'hook', desc: 'Install or execute the git pre-commit regression guard' },
   { name: 'setup', desc: 'Connect your own model provider' },
   { name: 'logout', desc: 'Remove saved API keys and provider configurations' },
@@ -24,6 +26,9 @@ const COMMANDS = [
 const GLOBAL_OPTIONS = [
   '--tasks',
   '--task-suite',
+  '--max-file-bytes',
+  '--allow-external-symlinks',
+  '--strict',
   '--inspect',
   '--resume',
   '--sample',
@@ -70,10 +75,9 @@ function generateBashCompletion(): string {
   return `#!/usr/bin/env bash
 # Skillcheck Bash completion script
 _skillcheck_completions() {
-  local cur prev
+  local cur candidate
   COMPREPLY=()
   cur="\${COMP_WORDS[COMP_CWORD]}"
-  prev="\${COMP_WORDS[COMP_CWORD-1]}"
 
   local commands="${cmdNames}"
   local options="${optNames}"
@@ -88,15 +92,25 @@ _skillcheck_completions() {
     return 0
   fi
 
-  # Default to markdown and directory completions for paths
-  COMPREPLY=( $(compgen -f -X '!*.md' -- "\${cur}") $(compgen -d -- "\${cur}") )
+  # Read one candidate at a time so spaces in project paths survive.
+  while IFS= read -r candidate; do
+    if [[ -d "$candidate" || "$candidate" == *.md || "$candidate" == *.mdc || "\${candidate##*/}" == .cursorrules ]]; then
+      COMPREPLY+=("$candidate")
+    fi
+  done < <(compgen -f -- "\${cur}")
 }
 complete -o filenames -F _skillcheck_completions skillcheck
 `;
 }
 
+// Both shells interpret expansions inside double quotes. Escape backslashes
+// in the same pass so a literal one cannot change the next character.
+function quoteDescription(text: string): string {
+  return '"' + text.replace(/[\\$"`]/g, '\\$&') + '"';
+}
+
 function generateZshCompletion(): string {
-  const cmdEntries = COMMANDS.map((c) => `'${c.name}:${c.desc.replace(/'/g, "\\'")}'`).join('\n    ');
+  const cmdEntries = COMMANDS.map(c => quoteDescription(`${c.name}:${c.desc}`)).join('\n    ');
   const optEntries = GLOBAL_OPTIONS.map((o) => `'${o}[${o.slice(2)} option]'`).join('\n    ');
 
   return `#compdef skillcheck
@@ -124,7 +138,7 @@ _skillcheck() {
     args)
       _arguments \\
         $options \\
-        '*:file:_files -g "*.md(-.)"'
+        '*:file:_files -g "(*.md|*.mdc|.cursorrules)(-.)"'
       ;;
   esac
 }
@@ -140,14 +154,14 @@ function generateFishCompletion(): string {
   ];
 
   for (const cmd of COMMANDS) {
-    lines.push(`complete -c skillcheck -n "__fish_use_subcommand" -a "${cmd.name}" -d "${cmd.desc.replace(/"/g, '\\"')}"`);
+    lines.push(`complete -c skillcheck -n "__fish_use_subcommand" -a "${cmd.name}" -d ${quoteDescription(cmd.desc)}`);
   }
 
   for (const opt of GLOBAL_OPTIONS) {
     lines.push(`complete -c skillcheck -l "${opt.slice(2)}"`);
   }
 
-  lines.push('complete -c skillcheck -a "(__fish_complete_suffix .md)"');
+  lines.push('complete -c skillcheck -a "(__fish_complete_suffix .md .mdc .cursorrules)"');
   return lines.join('\n') + '\n';
 }
 

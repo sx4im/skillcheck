@@ -7,7 +7,7 @@ import { createLlmClient } from '../providers/providers.js';
 import type { TaskDifficulty } from '../types.js';
 import { logoutUser } from '../config.js';
 import type { CorpusRunOptions } from '../corpus.js';
-import { evalSkill, type EvalOptions, type EvalResult } from '../eval.js';
+import { evalSkill, previewCheck, type EvalOptions, type EvalResult } from '../eval.js';
 import { resolveActiveProvider } from '../env.js';
 import type { RotOptions } from '../rot.js';
 import { validateSkillInput } from './input.js';
@@ -121,6 +121,7 @@ function enforceQuality(verdict: EvalResult['result']['verdict'], failOn?: 'plac
 
 interface CheckOptions {
   evalOptions: EvalOptions;
+  dryRun?: boolean;
   json: boolean;
   markdown: boolean;
   output?: string;
@@ -142,12 +143,20 @@ export function parseCheckOptions(argv: string[], startIndex = 3): CheckOptions 
     argv,
     startIndex,
     CHECK_VALUE_OPTIONS,
-    ['--json', '--explain', '--clipboard', '--resume', '--inspect', '--markdown', '--allow-external-symlinks'],
+    ['--json', '--dry-run', '--explain', '--clipboard', '--resume', '--inspect', '--markdown', '--allow-external-symlinks'],
     inputIndex
   );
 
   const json = hasFlag(argv, '--json');
   const markdown = hasFlag(argv, '--markdown');
+  const dryRun = hasFlag(argv, '--dry-run');
+  if (dryRun) {
+    const conflict = ['--resume', '--markdown', '--inspect', '--clipboard', '--explain', '--fail-on', '--output']
+      .find(flag => argv.some(arg => arg === flag || arg.startsWith(flag + '=')));
+    if (conflict) {
+      throw new ValidationError(`Cannot combine --dry-run with ${conflict}. Use --json for a machine-readable estimate.`);
+    }
+  }
   if (json && markdown) {
     throw new ValidationError('Cannot combine --markdown and --json. Choose one output format.');
   }
@@ -161,6 +170,7 @@ export function parseCheckOptions(argv: string[], startIndex = 3): CheckOptions 
     },
     json,
     markdown,
+    dryRun,
     failOn: readFailOn(argv),
     output: evalOptions.output,
     clipboard: hasFlag(argv, '--clipboard'),
@@ -204,6 +214,16 @@ function parseCorpusRunOptions(argv: string[]): CorpusRunOptions {
 // 'none'. Validation runs first so a bad path fails before any UI is drawn.
 async function runCheck(options: CheckOptions, header: 'compact' | 'none' = 'compact'): Promise<void> {
   await validateSkillInput(options.evalOptions.inputPath);
+  if (options.dryRun) {
+    const preview = await previewCheck(options.evalOptions);
+    const calls = preview.estimated_calls;
+    console.log(options.json ? stringifySafe(preview) : [
+      'SkillCheck dry run · No requests sent',
+      `${preview.tasks} task${preview.tasks === 1 ? '' : 's'} × ${preview.trials} trial${preview.trials === 1 ? '' : 's'} per condition`,
+      `Estimated ${calls.total} model calls before retries (${calls.generator} generator, ${calls.runner} runner, ${calls.grader} grader).`
+    ].join('\n'));
+    return;
+  }
   const interactive = !options.json && !options.markdown && process.stdin.isTTY === true && process.stdout.isTTY === true;
   await ensureProviderConfigured(interactive ? 'auto' : 'unattended');
 
@@ -323,8 +343,8 @@ export async function runLegacy(argv: string[]): Promise<void> {
 
   // Offer an update when a newer version is on npm — but only for interactive,
   // human-facing invocations.
-  const reportOutput = argv.includes('--json') || argv.includes('--markdown');
-  if (process.stdin.isTTY && process.stdout.isTTY && !reportOutput && !MACHINE_COMMANDS.has(command ?? '')) {
+  const skipUpdate = argv.includes('--json') || argv.includes('--markdown') || argv.includes('--dry-run');
+  if (process.stdin.isTTY && process.stdout.isTTY && !skipUpdate && !MACHINE_COMMANDS.has(command ?? '')) {
     const { maybeNotifyUpdate } = await import('../update.js');
     await maybeNotifyUpdate();
   }

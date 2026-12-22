@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { generateCompletionScript, detectShell } from '../src/completion.js';
 
@@ -37,12 +38,30 @@ describe('shell completions generator', () => {
     expect(script).toContain('-l "clipboard"');
   });
 
-  it('includes the watch and hook commands in every shell', () => {
+  it('includes the secondary commands and supported file formats in every shell', () => {
     for (const shell of ['bash', 'zsh', 'fish'] as const) {
       const script = generateCompletionScript(shell);
       expect(script).toContain('watch');
       expect(script).toContain('hook');
+      expect(script).toContain('compare');
+      expect(script).toContain('completion');
+      expect(script).toContain('.mdc');
+      expect(script).toContain('.cursorrules');
     }
+  });
+
+  it.skipIf(process.platform === 'win32')('preserves spaces in Bash filename suggestions', () => {
+    const output = execFileSync('bash', ['--noprofile', '--norc'], {
+      input: generateCompletionScript('bash') + `
+        compgen() { printf '%s\\n' 'My skill.md' 'Cursor rule.mdc' '.cursorrules' 'unrelated.txt'; }
+        COMP_WORDS=(skillcheck check '')
+        COMP_CWORD=2
+        _skillcheck_completions
+        printf '%s\\n' "\${COMPREPLY[@]}"
+      `,
+      encoding: 'utf8'
+    });
+    expect(output.trim().split('\n')).toEqual(['My skill.md', 'Cursor rule.mdc', '.cursorrules']);
   });
 
   it('suggests --domain in Bash, Zsh and Fish', () => {

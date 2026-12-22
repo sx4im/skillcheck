@@ -142,6 +142,7 @@ export function printHelpUi(): void {
 
   console.log(`  ${paint.accent('Options')}`);
   opt('--tasks N', 'generated tasks per check (default 3, max 50)');
+  opt('--dry-run', 'validate check inputs and estimate model calls offline');
   opt('--trials K', 'trials per task and arm (default 3, max 10)');
   opt('--domain TEXT', 'domain override for task generation');
   opt('--difficulty LEVEL', 'task difficulty: standard, hard, adversarial (default standard)');
@@ -191,6 +192,7 @@ export function printCommandHelpUi(command: string): boolean {
     sec('Options');
     opt('--tasks N', 'evaluation tasks to generate or select (default 3, max 50)');
     opt('--task-suite FILE', 'reuse a saved task suite without task generation');
+    opt('--dry-run', 'validate inputs and estimate model calls offline, before retries');
     opt('--trials K', 'trials per task and arm (default 3, max 10)');
     opt('--domain TEXT', 'domain override for task generation');
     opt('--difficulty LEVEL', 'task difficulty: standard, hard, adversarial (default standard)');
@@ -208,6 +210,7 @@ export function printCommandHelpUi(command: string): boolean {
     opt('--help, -h', 'show this command help');
     sec('Examples');
     console.log(`    ${paint.dim('$')} skillcheck check ./SKILL.md`);
+    console.log(`    ${paint.dim('$')} skillcheck check ./SKILL.md --task-suite tasks.json --dry-run`);
     console.log(`    ${paint.dim('$')} skillcheck check ./SKILL.md --tasks 5 --trials 3`);
     console.log(`    ${paint.dim('$')} skillcheck check ./SKILL.md --explain`);
     console.log(`    ${paint.dim('$')} skillcheck check ./SKILL.md --runner claude-3-5-sonnet --output result.json\n`);

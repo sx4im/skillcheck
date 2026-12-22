@@ -114,11 +114,21 @@ function main() {
       const skillPath = path.join(runDir, 'SKILL.md');
       fs.writeFileSync(skillPath, '# Commit Skill\nAlways explain why.');
 
+      const preview = JSON.parse(execFileSync(binPath, ['check', skillPath, '--tasks', '1', '--trials', '1', '--dry-run', '--json'], {
+        cwd: runDir,
+        encoding: 'utf8',
+        timeout: 15000
+      }));
+      assert.deepEqual(preview.estimated_calls, { generator: 1, runner: 2, grader: 2, total: 5 });
+
       const child = spawn(binPath, ['check', skillPath, '--tasks', String(tasks), '--trials', String(trials), '--json'], {
         cwd: runDir,
         env: {
           ...process.env,
-          SKILLCHECK_CONFIG: path.join(runDir, 'cfg', 'config.json'),
+          HOME: runDir,
+          USERPROFILE: runDir,
+          SKILLCHECK_CONFIG_DIR: path.join(runDir, 'cfg'),
+          SKILLCHECK_PROVIDER: 'nvidia',
           SKILLCHECK_NO_UPDATE_CHECK: '1',
           NVIDIA_API_KEY: 'test-key',
           NVIDIA_GENERATOR_MODEL: models.generator,
