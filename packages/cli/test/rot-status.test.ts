@@ -70,6 +70,19 @@ describe('rot status classification', () => {
     expect(skill.changed_from?.file_path).toBe('test-corpus-demo.json');
   });
 
+  it('keeps reports with colliding filenames distinct and preserves ordinary IDs', async () => {
+    const result = storedResult('Draft', 'c4', 'helps', '2026-12-22');
+    const dir = await writeResults({
+      'first_draft.json': result,
+      'first draft.json': result,
+      'first-draft.json': result,
+      'second.json': result
+    });
+    const { history } = (await buildRotReport(dir)).skills[0]!;
+    expect(new Set(history.map(item => item.result_id)).size).toBe(4);
+    expect(history.find(item => item.file_path === 'second.json')?.result_id).toBe('draft--second');
+  });
+
   it('ignores demo hashes and explicit simulations in measured history', async () => {
     const dir = await writeResults({
       'demo.json': demoResult(),

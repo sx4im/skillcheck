@@ -39,6 +39,8 @@ jobs:
           set -euo pipefail
           report="$RUNNER_TEMP/skillcheck-rot-report.json"
           node dist/bin/skillcheck.js demo --output fixtures/m4/results/demo.json
+          # These filenames have the same URL slug. Each link must open its own result.
+          cp fixtures/m4/results/demo.json fixtures/m4/results/demo_.json
           node dist/bin/skillcheck.js rot \
             --results fixtures/m4/results \
             --output "$report" \
@@ -54,6 +56,7 @@ jobs:
           grep -q 'simulated/new-runner-model' "$page"
           demo=packages/site/out/skill/api-documentation-fixtures-m4-results-demo/index.html
           grep -q 'Simulated run' "$demo"
+          grep -q 'demo_\.json' packages/site/out/skill/api-documentation-fixtures-m4-results-demo~2/index.html
           if grep -q 'skillcheck verify' "$demo"; then
             echo "::error::The simulated demo cannot be verified"
             exit 1

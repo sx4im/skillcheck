@@ -127,10 +127,9 @@ function compareHistory(a: RotHistoryEntry, b: RotHistoryEntry): number {
     || a.file_path.localeCompare(b.file_path);
 }
 
-function historyEntry(resultsDir: string, file: string, result: StoredResult): RotHistoryEntry {
-  const relative = path.relative(resultsDir, file);
+function historyEntry(relative: string, result: StoredResult, idCounts: Map<string, number>): RotHistoryEntry {
   return {
-    result_id: resultId(result.skill.name, relative),
+    result_id: resultId(result.skill.name, relative, idCounts),
     file_path: relative,
     runner_model: result.config.runner_model,
     runner_version: result.config.runner_version ?? result.config.runner_model,
@@ -164,11 +163,12 @@ export async function buildRotReport(resultsDir: string, model?: string): Promis
   const absoluteResultsDir = path.resolve(resultsDir);
   const storedResults = await readStoredResults(absoluteResultsDir);
   const grouped = new Map<string, { skill: StoredResult['skill']; history: RotHistoryEntry[] }>();
+  const idCounts = new Map<string, number>();
 
   for (const { file, result } of storedResults) {
     const key = resultKey(result);
     const current = grouped.get(key) ?? { skill: result.skill, history: [] };
-    current.history.push(historyEntry(absoluteResultsDir, file, result));
+    current.history.push(historyEntry(path.relative(absoluteResultsDir, file), result, idCounts));
     grouped.set(key, current);
   }
 

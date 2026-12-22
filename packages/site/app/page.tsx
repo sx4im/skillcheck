@@ -19,9 +19,9 @@ export default async function HomePage() {
       </header>
       {results.length ? (
         <>
-          {measured.length !== results.length && <p>Simulated runs are examples and do not count toward measured totals.</p>}
+          {measured.length !== results.length && <p>Simulated demos appear in the table and are excluded from these totals.</p>}
           {measured.length > 0 && <div className="grid">
-            <div><strong>{measured.length}</strong>Measured runs</div>
+            <div><strong>{measured.length}</strong>Runs</div>
             <div><strong className="helps">{counts.helps}</strong>Helps</div>
             <div><strong className="placebo">{counts.placebo}</strong>Placebo</div>
             <div><strong className="harms">{counts.harms}</strong>Harms</div>

@@ -27,6 +27,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Drift history orders same-day reruns correctly and ignores simulated demos. The weekly workflow checks both model observations and the exported demo.
 - Completions support `--domain`, `.mdc` and filenames with spaces. Unsupported shells exit with code 2. Help explains `matrix` and `compare` task suites, noninteractive model selection and `--concurrency` for `route` and `compose`.
 - The viewer identifies empty exports and explains how to replace them. Closing a report restores keyboard focus.
+- Static exports keep separate links for reports such as `first draft.json` and `first-draft.json`. Search by filename, skill and runner to find a revision.
 - Anthropic routing now allows up to 4,096 tokens for each selection or description suggestion so thinking can finish before the JSON answer. Routing also accepts a single Markdown code fence around a JSON object ([#163](https://github.com/sx4im/skillcheck/issues/163)).
 - Report searches can combine terms across skill names, domains and runner models. For example, `react haiku` finds the Vercel React report ([#167](https://github.com/sx4im/skillcheck/issues/167)).
 

@@ -16,8 +16,13 @@ export function resultKey(result: {
   return `${slugify(result.skill.name)}:${result.skill.commit_hash}:${result.config.difficulty ?? 'standard'}`;
 }
 
-export function resultId(name: string, file: string): string {
-  return `${slugify(name)}-${slugify(path.dirname(file))}-${slugify(path.basename(file, '.json'))}`;
+export function resultId(name: string, file: string, counts: Map<string, number>): string {
+  // Leave room for a suffix and generated page assets on 255-byte filesystems.
+  const slug = `${slugify(name)}-${slugify(path.dirname(file))}-${slugify(path.basename(file, '.json'))}`.slice(0, 240);
+  const index = (counts.get(slug) ?? 0) + 1;
+  counts.set(slug, index);
+  // Preserve existing URLs. A tilde cannot occur in a slug, even in a file called "draft~2".
+  return index === 1 ? slug : `${slug}~${index}`;
 }
 
 export async function listJsonFiles(dir: string): Promise<string[]> {
@@ -40,5 +45,6 @@ export async function listJsonFiles(dir: string): Promise<string[]> {
       return entry.isFile() && entry.name.endsWith('.json') ? [fullPath] : [];
     })
   );
-  return files.flat();
+  // Filesystem enumeration order must not change which report gets the unsuffixed ID.
+  return files.flat().sort();
 }

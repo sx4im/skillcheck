@@ -73,6 +73,7 @@ input, select {
 input { flex: 1 1 250px; max-width: 440px; }
 input::placeholder { color: var(--muted); }
 .table-scroll { overflow-x: auto; }
+.toolbar + .table-scroll td:nth-last-child(-n+2) { white-space: nowrap; }
 table { width: 100%; border-collapse: collapse; min-width: 840px; font-size: .91rem; }
 td, th { text-align: left; padding: 14px 12px; vertical-align: top; }
 td:first-child, th:first-child { padding-left: 0; }

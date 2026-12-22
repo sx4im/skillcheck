@@ -29,6 +29,7 @@ export interface LeaderboardResult extends PublishedRun {
 
 export interface LeaderboardRow {
   id: string;
+  filename: string;
   name: string;
   domain: string;
   source: string;
@@ -45,9 +46,10 @@ export interface LeaderboardRow {
 }
 
 // Keep prompts, explanations and transcripts out of the client-side table.
-export function leaderboardRow({ id, skill, config, result, run_date, rot, low_sample, simulated }: LeaderboardResult): LeaderboardRow {
+export function leaderboardRow({ id, filePath, skill, config, result, run_date, rot, low_sample, simulated }: LeaderboardResult): LeaderboardRow {
   return {
-    id, name: skill.name, domain: skill.domain, source: skill.source, model: config.runner_model, date: run_date,
+    id, filename: path.basename(filePath), name: skill.name, domain: skill.domain, source: skill.source,
+    model: config.runner_model, date: run_date,
     verdict: result.verdict, effect: result.effect_pp, interval: result.ci_pp, tokens: result.token_overhead,
     value: result.value_per_1k_tokens, smallSample: low_sample, simulated,
     rot: rot?.status ?? 'untracked'
@@ -123,6 +125,7 @@ async function readResults(): Promise<LeaderboardResult[]> {
   const files = await listJsonFiles(resultsDir(root));
   const rotByKey = await loadRotByKey(root);
   const results: LeaderboardResult[] = [];
+  const idCounts = new Map<string, number>();
 
   for (const file of files) {
     let parsed: unknown;
@@ -138,7 +141,7 @@ async function readResults(): Promise<LeaderboardResult[]> {
     const simulated = parsed.skill.commit_hash === 'simulated' || parsed.simulated === true;
     results.push({
       ...parsed,
-      id: resultId(parsed.skill.name, relative),
+      id: resultId(parsed.skill.name, relative, idCounts),
       filePath: relative,
       simulated,
       low_sample: parsed.result.low_sample === true || parsed.low_sample === true

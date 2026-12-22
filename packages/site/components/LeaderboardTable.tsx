@@ -17,12 +17,12 @@ export function LeaderboardTable({ results }: { results: LeaderboardRow[] }) {
   const [verdict, setVerdict] = useState('all');
   const [sort, setSort] = useState<SortKey>('effect');
   const [descending, setDescending] = useState(true);
-  const needle = query.trim().toLowerCase();
-  const filtered = results.filter((run) =>
-    (verdict === 'all' || run.verdict === verdict) &&
-    [run.name, run.domain, run.source, run.model, run.rot]
-      .some(text => text?.toLowerCase().includes(needle))
-  ).sort((left, right) => {
+  const terms = query.trim().toLowerCase().split(/\s+/);
+  const filtered = results.filter(run => {
+    if (verdict !== 'all' && run.verdict !== verdict) return false;
+    const text = [run.name, run.filename, run.domain, run.source, run.model, run.rot].join(' ').toLowerCase();
+    return terms.every(term => text.includes(term));
+  }).sort((left, right) => {
     const a = left[sort];
     const b = right[sort];
     const order = typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b));
@@ -37,7 +37,7 @@ export function LeaderboardTable({ results }: { results: LeaderboardRow[] }) {
   return (
     <section className="panel">
       <div className="toolbar">
-        <input type="search" aria-label="Filter skills" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search skills, domains or models" />
+        <input type="search" aria-label="Filter skills" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search skills, files or models" />
         <select aria-label="Filter by verdict" value={verdict} onChange={event => setVerdict(event.target.value)}>
           <option value="all">All verdicts</option>
           <option value="helps">Helps</option>
@@ -63,6 +63,7 @@ export function LeaderboardTable({ results }: { results: LeaderboardRow[] }) {
                   <td>
                     <Link href={`/skill/${run.id}/`}>{run.name}{run.simulated && ' (simulated)'}</Link>
                     <small>{run.domain}</small>
+                    <small>{run.filename}</small>
                   </td>
                   <td>{effect(run.effect)}<small>{run.interval.join(' to ')} pp</small></td>
                   <td className={run.verdict}>{run.verdict}{run.smallSample && <small>Small sample</small>}</td>
