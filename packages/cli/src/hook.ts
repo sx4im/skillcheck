@@ -1,10 +1,12 @@
 import { execFile as execFileCallback } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { singleLine } from './core/security/output.js';
 import { findWorkspaceRoot } from './discovery.js';
-import { evalSkill } from './eval.js';
+import { evalSkill, type EvalResult } from './eval.js';
 
 const execFile = promisify(execFileCallback);
 
@@ -95,35 +97,28 @@ export function installGitHook(targetDir = findWorkspaceRoot()): { installed: bo
  * Identify all staged agent skill / instruction files.
  */
 export async function findStagedSkillFiles(cwd = findWorkspaceRoot()): Promise<string[]> {
-  try {
-    const { stdout } = await execFile('git', ['diff', '--cached', '--name-only', '--diff-filter=ACM'], { cwd });
-    return stdout
-      .split('\n')
-      .map((line) => line.trim())
-      .filter((line) => Boolean(line) && isPromptFilePath(line));
-  } catch {
-    return [];
-  }
+  // NUL delimiters disable Git's path quoting and preserve significant whitespace.
+  const { stdout } = await execFile('git', ['diff', '--cached', '--name-only', '-z', '--diff-filter=ACMR'], { cwd });
+  return stdout.split('\0').filter(isPromptFilePath);
 }
 
-/**
- * Write the staged blob (`git show :0:<path>`) to a temp file and return its
- * path. The pre-commit hook evaluates this — the exact bytes about to be
- * committed — rather than the working-tree file, which may hold unstaged
- * edits that are not part of the commit.
- */
-async function materializeStagedBlob(relPath: string, cwd: string): Promise<string> {
+async function evaluateStagedBlob(relPath: string, cwd: string): Promise<EvalResult> {
+  // Read the index so unstaged edits never reach the provider.
   const { stdout } = await execFile('git', ['show', `:0:${relPath}`], {
     cwd,
+    encoding: 'buffer',
     maxBuffer: 16 * 1024 * 1024
   });
-  const ext = path.extname(relPath) || '.md';
-  const tmpFile = path.join(
-    tmpdir(),
-    `skillcheck-staged-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext}`
-  );
-  writeFileSync(tmpFile, stdout, 'utf8');
-  return tmpFile;
+  // The normalizer recognizes conventional names such as .cursorrules.
+  const directory = await mkdtemp(path.join(tmpdir(), 'skillcheck-staged-'));
+  try {
+    const inputPath = path.join(directory, path.basename(relPath));
+    await writeFile(inputPath, stdout, { mode: 0o600, flag: 'wx' });
+    return await evalSkill({ inputPath, tasks: 3, trials: 2, mode: 'forced', concurrency: 4, saveArtifacts: false });
+  } finally {
+    // Windows file scanners may briefly hold a handle after the read completes.
+    await rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+  }
 }
 
 /**
@@ -138,53 +133,43 @@ export async function runPreCommitCheck(options: { strict?: boolean; cwd?: strin
   }
 
   const cwd = options.cwd ?? process.cwd();
-  const staged = await findStagedSkillFiles(cwd);
+  let staged: string[];
+  try {
+    staged = await findStagedSkillFiles(cwd);
+  } catch {
+    return { passed: false, message: 'Could not read the Git index. Run `git diff --cached --name-only` and retry.' };
+  }
   if (staged.length === 0) {
     return { passed: true, message: 'No agent prompt files staged. Skipping check.' };
   }
 
-  console.log(`[skillcheck] Checking staged prompt files: ${staged.join(', ')}...`);
+  console.log(`[skillcheck] Checking staged prompt files: ${staged.map(singleLine).join(', ')}...`);
 
   const failed: string[] = [];
   for (const filePath of staged) {
-    let tmpFile: string | null = null;
+    const label = singleLine(filePath);
     try {
-      tmpFile = await materializeStagedBlob(filePath, cwd);
-      const result = await evalSkill({
-        inputPath: tmpFile,
-        tasks: 3,
-        trials: 2,
-        mode: 'forced',
-        concurrency: 4,
-        saveArtifacts: false
-      });
+      const { result } = await evaluateStagedBlob(filePath, cwd);
+      const effect = `${result.effect_pp >= 0 ? '+' : ''}${result.effect_pp.toFixed(1)} pp`;
 
-      if (result.result.verdict === 'harms') {
+      if (result.verdict === 'harms') {
         return {
           passed: false,
-          message: `Commit rejected: ${filePath} resulted in a HARMS verdict (${result.result.effect_pp >= 0 ? '+' : ''}${result.result.effect_pp.toFixed(1)} pp effect size).`
+          message: `Commit rejected: ${label} resulted in a HARMS verdict (${effect} effect size).`
         };
       }
 
-      if (options.strict && result.result.verdict === 'placebo') {
+      if (options.strict && result.verdict === 'placebo') {
         return {
           passed: false,
-          message: `Commit rejected: ${filePath} resulted in a PLACEBO verdict (strict mode enabled).`
+          message: `Commit rejected: ${label} resulted in a PLACEBO verdict (strict mode enabled).`
         };
       }
 
-      console.log(`[skillcheck] ✓ ${filePath}: ${result.result.verdict.toUpperCase()} (${result.result.effect_pp >= 0 ? '+' : ''}${result.result.effect_pp.toFixed(1)} pp)`);
+      console.log(`[skillcheck] ✓ ${label}: ${result.verdict.toUpperCase()} (${effect})`);
     } catch (err) {
-      failed.push(filePath);
-      console.error(`[skillcheck] ERROR: evaluation failed for ${filePath}: ${err instanceof Error ? err.message : String(err)}`);
-    } finally {
-      if (tmpFile) {
-        try {
-          rmSync(tmpFile, { force: true });
-        } catch {
-          // best effort cleanup
-        }
-      }
+      failed.push(label);
+      console.error(`[skillcheck] ERROR: evaluation failed for ${label}: ${singleLine(err instanceof Error ? err.message : String(err))}`);
     }
   }
 

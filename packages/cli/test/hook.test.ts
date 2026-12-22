@@ -1,28 +1,23 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-vi.mock('../src/eval.js', () => ({
-  evalSkill: vi.fn()
-}));
-
 import { evalSkill } from '../src/eval.js';
 import {
+  findStagedSkillFiles,
   installGitHook,
   isPromptFilePath,
   preCommitScriptContent,
   runPreCommitCheck
 } from '../src/hook.js';
+import { evalResultFixture } from './eval-result-fixture.js';
+
+vi.mock('../src/eval.js', () => ({ evalSkill: vi.fn() }));
 
 const execFileAsync = promisify(execFile);
 const mockedEvalSkill = vi.mocked(evalSkill);
-
-function fakeEvalResult(verdict: 'helps' | 'placebo' | 'harms', effect_pp = 5) {
-  return { result: { verdict, effect_pp } } as unknown as Awaited<ReturnType<typeof evalSkill>>;
-}
 
 describe('git pre-commit hook gating', () => {
   let tempDir: string;
@@ -62,14 +57,12 @@ describe('git pre-commit hook gating', () => {
     expect(res.installed).toBe(true);
     expect(res.path).toContain('pre-commit');
 
-    const { readFile } = await import('node:fs/promises');
     const content = await readFile(res.path, 'utf8');
     expect(content).toContain('skillcheck hook run');
   });
 
   it('is idempotent and does not duplicate hook script on re-installation', async () => {
     const first = installGitHook(tempDir);
-    const { readFile } = await import('node:fs/promises');
     const firstContent = await readFile(first.path, 'utf8');
 
     const second = installGitHook(tempDir);
@@ -85,11 +78,16 @@ describe('runPreCommitCheck', () => {
 
   beforeEach(async () => {
     vi.resetAllMocks();
+    for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'SKILLCHECK_SKIP_HOOK']) {
+      vi.stubEnv(name, undefined);
+    }
     repoDir = await mkdtemp(path.join(tmpdir(), 'skillcheck-hook-eval-'));
     await execFileAsync('git', ['init'], { cwd: repoDir });
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     await rm(repoDir, { recursive: true, force: true });
   });
 
@@ -97,25 +95,55 @@ describe('runPreCommitCheck', () => {
     const fullPath = path.join(repoDir, relPath);
     await mkdir(path.dirname(fullPath), { recursive: true });
     await writeFile(fullPath, stagedContent, 'utf8');
-    await execFileAsync('git', ['add', relPath], { cwd: repoDir });
+    await execFileAsync('git', ['add', '--', relPath], { cwd: repoDir });
     if (workingContent !== undefined) {
       await writeFile(fullPath, workingContent, 'utf8');
     }
   }
 
-  it('fails closed when every evaluation errors instead of reporting a false pass', async () => {
-    await stageSkillFile('SKILL.md', '# Skill\nDo the thing.');
-    mockedEvalSkill.mockRejectedValue(new Error('provider rate limited'));
+  it('preserves Unicode, leading spaces and embedded spaces in staged paths', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const relPath = ' 雪 day/SKILL.md';
+    await stageSkillFile(relPath, '# Skill');
+    expect(await findStagedSkillFiles(repoDir)).toEqual([relPath]);
+    mockedEvalSkill.mockResolvedValue(evalResultFixture());
+    await expect(runPreCommitCheck({ cwd: repoDir })).resolves.toMatchObject({ passed: true });
+    expect(mockedEvalSkill).toHaveBeenCalledTimes(1);
+  });
 
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    try {
-      const result = await runPreCommitCheck({ cwd: repoDir });
-      expect(result.passed).toBe(false);
-      expect(result.message).toContain('SKILL.md');
-      expect(result.message).toMatch(/could not evaluate/i);
-    } finally {
-      errSpy.mockRestore();
-    }
+  it('checks the destination of a staged rename into a prompt file', async () => {
+    await stageSkillFile('notes.md', '# Skill');
+    await execFileAsync('git', [
+      '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'core.hooksPath=.git/unused',
+      'commit', '--no-gpg-sign', '-qm', 'Initial fixture'
+    ], { cwd: repoDir });
+    await execFileAsync('git', ['mv', 'notes.md', 'AGENTS.md'], { cwd: repoDir });
+    expect(await findStagedSkillFiles(repoDir)).toEqual(['AGENTS.md']);
+  });
+
+  it('rejects an unreadable index instead of treating it as an empty diff', async () => {
+    await writeFile(path.join(repoDir, '.git', 'index'), 'corrupted test index');
+    const result = await runPreCommitCheck({ cwd: repoDir });
+    expect(result.passed).toBe(false);
+    expect(result.message).toMatch(/Git index/i);
+    expect(mockedEvalSkill).not.toHaveBeenCalled();
+  });
+
+  it('sanitizes failure output and removes the staged file when evaluation fails', async () => {
+    await stageSkillFile('example\u202e/SKILL.md', '# Skill\nDo the thing.');
+    mockedEvalSkill.mockRejectedValue(new Error('provider error\n\x1b[31msk-fixture-secret'));
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const result = await runPreCommitCheck({ cwd: repoDir });
+    expect(result.passed).toBe(false);
+    expect(result.message).toContain('SKILL.md');
+    expect(result.message).toMatch(/could not evaluate/i);
+    const output = [result.message, ...log.mock.calls.flat(), ...error.mock.calls.flat()].join(' ');
+    expect(output).not.toMatch(/\u202e|\n|fixture-secret/);
+    expect(output).not.toContain('\x1b');
+    expect(output).toContain('provider error');
+    const [{ inputPath }] = mockedEvalSkill.mock.calls[0]!;
+    await expect(stat(path.dirname(inputPath))).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it('evaluates the staged blob, not the working-tree file', async () => {
@@ -125,35 +153,33 @@ describe('runPreCommitCheck', () => {
 
     const evaluatedContents: string[] = [];
     mockedEvalSkill.mockImplementation(async (opts) => {
-      const { readFile } = await import('node:fs/promises');
+      expect(path.basename(opts.inputPath)).toBe('SKILL.md');
+      if (process.platform !== 'win32') {
+        expect((await stat(opts.inputPath)).mode & 0o777).toBe(0o600);
+        expect((await stat(path.dirname(opts.inputPath))).mode & 0o777).toBe(0o700);
+      }
       evaluatedContents.push(await readFile(opts.inputPath, 'utf8'));
-      return fakeEvalResult('helps');
+      return evalResultFixture();
     });
 
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-    try {
-      const result = await runPreCommitCheck({ cwd: repoDir });
-      expect(result.passed).toBe(true);
-    } finally {
-      logSpy.mockRestore();
-    }
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const result = await runPreCommitCheck({ cwd: repoDir });
+    expect(result.passed).toBe(true);
 
     expect(evaluatedContents).toHaveLength(1);
     expect(evaluatedContents[0]).toBe(staged);
+    const [{ inputPath }] = mockedEvalSkill.mock.calls[0]!;
+    await expect(stat(path.dirname(inputPath))).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it('still rejects a HARMS verdict', async () => {
     await stageSkillFile('SKILL.md', '# Skill\nDo the thing.');
-    mockedEvalSkill.mockResolvedValue(fakeEvalResult('harms', -30));
+    mockedEvalSkill.mockResolvedValue(evalResultFixture({ result: { verdict: 'harms', effect_pp: -30 } }));
 
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-    try {
-      const result = await runPreCommitCheck({ cwd: repoDir });
-      expect(result.passed).toBe(false);
-      expect(result.message).toMatch(/HARMS/);
-    } finally {
-      logSpy.mockRestore();
-    }
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const result = await runPreCommitCheck({ cwd: repoDir });
+    expect(result.passed).toBe(false);
+    expect(result.message).toMatch(/HARMS/);
   });
 
   it('skips cleanly when no prompt files are staged', async () => {
