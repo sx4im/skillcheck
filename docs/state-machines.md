@@ -22,6 +22,7 @@ This inventory covers the CLI, the public landing page, and the benchmark site. 
 
 | Workflow | States and transitions | Source |
 | --- | --- | --- |
+| Offline preview | `check --dry-run` validates the skill and selected tasks → counts generation, runner and rubric grading requests → prints an estimate without setup, network calls or saved results. | [Preview](../packages/cli/src/eval.ts) |
 | Input and task preparation | Resolve and normalize the file → validate or reject → reuse a compatible stored suite, load an explicit suite, or generate tasks. | [Normalization](../packages/cli/src/core/normalize/index.ts), [evaluation](../packages/cli/src/core/pipeline/eval.ts) |
 | Trials, grading, and scoring | Queue paired jobs → run bounded workers → record results in trial order → grade deterministic criteria or use a blind judge → compute and report the paired result. A failed worker stops new jobs and waits for in-flight jobs. | [Trials](../packages/cli/src/core/pipeline/run.ts), [grading](../packages/cli/src/core/pipeline/grade.ts), [scoring](../packages/cli/src/core/pipeline/score.ts) |
 | Checkpoint | Absent or unreadable → start fresh. Compatible checkpoint → skip completed jobs. Trial completions write ordered snapshots and successful grading clears the checkpoint. | [Checkpoint](../packages/cli/src/core/pipeline/checkpoint.ts), [evaluation](../packages/cli/src/core/pipeline/eval.ts) |

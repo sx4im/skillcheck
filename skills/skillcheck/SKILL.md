@@ -18,7 +18,8 @@ checks are still pending. Report only results you observed.
 2. Resolve critical findings manually. Preview cleanup with
    `skillcheck fix ./SKILL.md --dry-run --recheck`. Review the patch before
    running with `--write`.
-3. Run `skillcheck check ./SKILL.md --tasks 10 --trials 3 --explain`. Record the
+3. Preview model usage offline with `skillcheck check ./SKILL.md --tasks 10 --trials 3 --dry-run`.
+   Run `skillcheck check ./SKILL.md --tasks 10 --trials 3 --explain` when ready. Record the
    effect in percentage points, the 95% interval, and examples of tasks the
    skill helped or hurt.
 4. When comparing revisions, pass the original suite file with `--task-suite`.

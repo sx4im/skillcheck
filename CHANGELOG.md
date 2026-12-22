@@ -6,8 +6,27 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [16.1.0] - 2026-12-22
+
+### Added
+
+- Run `skillcheck check ./SKILL.md --dry-run` to validate inputs offline and estimate generator, runner and grader calls before retries. Add `--json` for a script or `--task-suite tasks.json` to account for exact checks.
+- Search local reports by filename, distinguish revisions in the viewer and [learn how to read a measured result](https://www.skillcheck.page/guides/read-skill-results/). The static export now includes demos, labels them as simulated and excludes them from measured totals.
+
+### Changed
+
+- **Provider selection** — An explicit `SKILLCHECK_PROVIDER` wins over `NVIDIA_API_KEY`. SkillCheck stops if it cannot find a key for the selected provider and endpoint. Saved model IDs apply only to the matching connection.
+- **Resuming runs** — A different endpoint or a checkpoint from an older release starts a fresh evaluation. Concurrent responses can share a checkpoint write. For `corpus run`, use a new `--results` directory if older reports lack `corpus_hash`. Existing files are preserved.
+- **Model usage** — `rot --corpus` makes fresh calls even if earlier answers are cached. Run `rot` without `--corpus` to inspect saved history offline.
+- Generated suites retry duplicate prompts. Fixed suites retain every selected row and run repeated prompts independently. The small-sample warning counts distinct prompts.
+
 ### Fixed
 
+- Gemini sends keys in the request header only and accepts `GOOGLE_API_KEY` as a fallback. OpenAI-compatible clients handle either order of temperature and token-limit errors.
+- Git hooks check the staged contents of renamed files and paths with spaces or Unicode. They report Git failures instead of silently skipping the check.
+- Drift history orders same-day reruns correctly and ignores simulated demos. The weekly workflow checks both model observations and the exported demo.
+- Completions support `--domain`, `.mdc` and filenames with spaces. Unsupported shells exit with code 2. Help explains `matrix` and `compare` task suites, noninteractive model selection and `--concurrency` for `route` and `compose`.
+- The viewer identifies empty exports and explains how to replace them. Closing a report restores keyboard focus.
 - Anthropic routing now allows up to 4,096 tokens for each selection or description suggestion so thinking can finish before the JSON answer. Routing also accepts a single Markdown code fence around a JSON object ([#163](https://github.com/sx4im/skillcheck/issues/163)).
 - Report searches can combine terms across skill names, domains and runner models. For example, `react haiku` finds the Vercel React report ([#167](https://github.com/sx4im/skillcheck/issues/167)).
 
@@ -279,7 +298,8 @@ skillcheck matrix ./SKILL.md --models model-a,model-b --json
 
 - Recalibrated effort-level time estimates to observed `gpt-oss-120b` runs.
 
-[Unreleased]: https://github.com/sx4im/skillcheck/compare/v16.0.0...HEAD
+[Unreleased]: https://github.com/sx4im/skillcheck/compare/v16.1.0...HEAD
+[16.1.0]: https://github.com/sx4im/skillcheck/compare/v16.0.0...v16.1.0
 [16.0.0]: https://github.com/sx4im/skillcheck/compare/v15.0.1...v16.0.0
 [15.0.1]: https://github.com/sx4im/skillcheck/compare/v0.14.0...v15.0.1
 [0.14.0]: https://github.com/sx4im/skillcheck/compare/v0.13.1...v0.14.0

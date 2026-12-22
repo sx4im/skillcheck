@@ -28,6 +28,17 @@ npm run test:coverage
 The test suite is offline (model adapters are mocked). You should not need API
 keys for unit/integration tests.
 
+For changes to either website, also run the following from the repository root.
+
+```bash
+npm --prefix dashboard ci
+npm --prefix dashboard run typecheck
+npm --prefix dashboard test
+npm run site:build
+```
+
+Use the [local viewer instructions](dashboard/README.md) to try a simulated report without a provider key.
+
 ## Scope
 
 - Prefer focused PRs that change one concern at a time.

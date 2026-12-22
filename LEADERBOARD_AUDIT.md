@@ -1,5 +1,7 @@
 # Leaderboard and Benchmark Claims Audit
 
+> This audit covers the October 2026 site. For the three measured text benchmarks added in December, see the [pinned inputs, answers and limitations](dashboard/README.md#public-benchmarks).
+
 Date: 2026-10-02
 Branch: fix/leaderboard-cleanup-final
 

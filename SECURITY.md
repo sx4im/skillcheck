@@ -36,10 +36,12 @@ coordinate disclosure after a fix is available when possible.
 - Reports and diagnostics mask recognizable credentials and remove terminal
   control sequences. Keep production secrets out of skill files and fixtures.
   Model-backed commands send task data to the provider you configure.
-- The dashboard hashes issued API keys, limits requests by key and IP, and
-  validates models, messages, and token budgets before metering. Existing
-  plaintext key records migrate on first use. Copy a newly issued or rotated
-  key when it is shown.
+- When set in the shell, `SKILLCHECK_PROVIDER` takes precedence over automatic
+  selection. Saved keys and model IDs are scoped to the provider and endpoint.
+  The Gemini adapter sends its key in the `x-goog-api-key` header.
+- The [report viewer](https://www.skillcheck.page/#leaderboard) reads selected
+  JSON files locally in the browser. It has no account or model proxy. Its
+  content security policy blocks outgoing fetches and third-party scripts.
 - Dynamic audits use simulated tools and synthetic data. The model request
   goes to the configured provider. Static audit and `doctor` without `--ping`
   run offline.
@@ -51,5 +53,7 @@ coordinate disclosure after a fix is available when possible.
 
 - API keys and tokens stored by the CLI under `~/.config/skillcheck/` are local
   credentials — treat them like secrets and never commit them.
-- The hosted dashboard proxies model calls; do not send production secrets into
-  public issue trackers or sample skills.
+- Reports, cached requests and checkpoints can contain private task data or model
+  answers. Inspect them before sharing. Avoid posting credentials, file paths or
+  private prompts in issues. The separate Next.js export makes selected results
+  public if you deploy it.
