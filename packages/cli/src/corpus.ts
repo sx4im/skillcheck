@@ -1,13 +1,16 @@
 import { execFile as execFileCallback } from 'node:child_process';
-import { mkdir, readFile, stat } from 'node:fs/promises';
+import { lstat, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { parse } from 'yaml';
 import { ValidationError } from './errors.js';
 import { canonicalSkillPath, isInside, readBoundedFile } from './core/normalize/files.js';
-import { singleLine } from './core/security/output.js';
-import { evalSkill } from './eval.js';
-import { slugify, writeJson } from './hash.js';
+import { evaluateSkill } from './core/pipeline/eval.js';
+import { singleLine, stringifySafe } from './core/security/output.js';
+import { loadProviderConfig } from './env.js';
+import { hashJson, slugify, writeJson } from './hash.js';
+import { normalizeSkill } from './normalize.js';
+import { createLlmClient } from './providers/providers.js';
 import { asyncPool } from './run.js';
 
 const execFile = promisify(execFileCallback);
@@ -37,6 +40,7 @@ export interface CorpusRunOptions {
   concurrency: number;
   runner?: string;
   limit?: number;
+  useCache?: boolean;
 }
 
 export interface CorpusRunEntry {
@@ -103,7 +107,7 @@ export function parseCorpusManifest(text: string): CorpusManifest {
 
 async function pathExists(filePath: string): Promise<boolean> {
   try {
-    await stat(filePath);
+    await lstat(filePath);
     return true;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
@@ -113,19 +117,32 @@ async function pathExists(filePath: string): Promise<boolean> {
   }
 }
 
-async function hasValidJsonFile(filePath: string): Promise<boolean> {
+// Bind the saved, redacted report to the original request. A short generation
+// can produce fewer tasks than requested, so comparing config.tasks is unsafe.
+function corpusHash(request: string, version: string, report: unknown): string {
+  return hashJson({ request, version, report: stringifySafe(report) });
+}
+
+async function reuseResult(entry: CorpusRunEntry, workspaceRoot: string, request: string): Promise<boolean> {
+  const file = entry.output_path;
+  if (!(await pathExists(file))) return false;
+  const conflict = (reason: string) =>
+    new ValidationError(`Existing corpus result ${file} ${reason}. Use a different --results directory.`);
+  let saved: unknown;
   try {
-    JSON.parse(await readFile(filePath, 'utf8'));
-    return true;
+    saved = JSON.parse(await readBoundedFile(file));
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return false;
-    }
-    if (error instanceof SyntaxError) {
-      return false;
-    }
-    throw error;
+    throw conflict(error instanceof SyntaxError ? 'contains invalid JSON' : 'cannot be read safely');
   }
+  if (!saved || typeof saved !== 'object' || !('corpus_hash' in saved)) {
+    throw conflict('lacks a corpus fingerprint');
+  }
+  const { corpus_hash, ...report } = saved;
+  const skill = await normalizeSkill(entry.input_path, { workspaceRoot });
+  if (corpus_hash !== corpusHash(request, skill.versionHash, report)) {
+    throw conflict('was edited or belongs to different inputs, models or provider settings');
+  }
+  return true;
 }
 
 function repoSlug(repo: string): string {
@@ -222,16 +239,32 @@ async function prepareSources(
   return roots;
 }
 
-export async function runCorpus(options: CorpusRunOptions): Promise<CorpusRunReport> {
-  const manifest = parseCorpusManifest(await readBoundedFile(options.corpus));
-  const skills = manifest.skills.slice(0, options.limit ?? manifest.skills.length);
-  const roots = await prepareSources(options.corpus, manifest, skills);
-  const entries: CorpusRunEntry[] = new Array(skills.length);
+function outputFiles(manifest: CorpusManifest, skills: CorpusSkill[], outputDir: string) {
+  const files = new Set<string>();
+  return skills.map(skill => {
+    const source = sourceName(manifest, skill);
+    const file = path.join(outputDir, `${slugify(source)}-${slugify(skill.id)}.json`);
+    if (files.has(file)) {
+      throw new ValidationError(`Two corpus entries produce the same file ${file}. Choose distinct skill IDs or sources.`);
+    }
+    files.add(file);
+    return { skill, source, file };
+  });
+}
 
-  async function runOne(skill: CorpusSkill, index: number): Promise<void> {
+async function runEntries(manifest: CorpusManifest, options: CorpusRunOptions): Promise<CorpusRunEntry[]> {
+  const skills = manifest.skills.slice(0, options.limit ?? manifest.skills.length);
+  if (!skills.length) return [];
+  const selected = outputFiles(manifest, skills, options.outputDir);
+  const roots = await prepareSources(options.corpus, manifest, skills);
+  const base = loadProviderConfig();
+  const config = { ...base, runnerModel: options.runner ?? base.runnerModel };
+  const concurrency = Math.max(1, options.concurrency);
+
+  // Check every existing result before billing for any unfinished entry.
+  const jobs = await asyncPool(selected, concurrency, async ({ skill, source, file }) => {
     const repo = skill.repo ?? manifest.repo;
     const commit = skill.commit ?? manifest.commit;
-    const source = sourceName(manifest, skill);
     const key = sourceKey(repo, commit, options.corpus);
     const root = roots.get(key);
     if (!root) {
@@ -245,7 +278,6 @@ export async function runCorpus(options: CorpusRunOptions): Promise<CorpusRunRep
     }
 
     await canonicalSkillPath(inputPath, resolvedRoot);
-    const outputPath = path.join(options.outputDir, `${slugify(source)}-${slugify(skill.id)}.json`);
     const entry: CorpusRunEntry = {
       id: skill.id,
       source,
@@ -253,42 +285,43 @@ export async function runCorpus(options: CorpusRunOptions): Promise<CorpusRunRep
       ...(commit ? { commit } : {}),
       path: skill.path,
       input_path: inputPath,
-      output_path: outputPath
+      output_path: file
     };
+    const label = sourceLabel(manifest, skill);
+    const request = hashJson({
+      id: skill.id, source, label, tasks: options.tasks, trials: options.trials,
+      provider: config.provider, baseUrl: config.baseUrl, runner: config.runnerModel,
+      generator: config.generatorModel, grader: config.graderModel
+    });
+    const skip = await reuseResult(entry, resolvedRoot, request);
+    return { entry, label, request, skip, workspaceRoot: resolvedRoot };
+  });
 
-    if (await hasValidJsonFile(outputPath)) {
-      console.error(singleLine(`[corpus] skip ${source}/${skill.id}; existing result`));
-      entries[index] = entry;
+  await asyncPool(jobs, concurrency, async ({ entry, label, request, skip, workspaceRoot }) => {
+    const name = singleLine(`${entry.source}/${entry.id}`);
+    if (skip) {
+      console.error(`[corpus] skip ${name}. Matching result exists.`);
       return;
     }
-
-    console.error(singleLine(`[corpus] eval ${source}/${skill.id}`));
-    await evalSkill({
-      inputPath,
-      output: outputPath,
+    console.error(`[corpus] eval ${name}`);
+    const skill = await normalizeSkill(entry.input_path, { workspaceRoot });
+    const result = await evaluateSkill({
+      inputPath: entry.input_path,
       tasks: options.tasks,
       trials: options.trials,
       mode: 'forced',
-      runner: options.runner,
-      workspaceRoot: resolvedRoot,
-      sourceLabel: sourceLabel(manifest, skill),
-      useCache: true
-    });
-
-    entries[index] = entry;
-  }
-
-  let nextIndex = 0;
-  await asyncPool(skills, Math.max(1, options.concurrency), async (skill) => {
-    const index = nextIndex;
-    nextIndex += 1;
-    await runOne(skill, index);
+      sourceLabel: label,
+      useCache: options.useCache ?? true,
+      onWarning: message => console.error(singleLine(message))
+    }, skill, config, createLlmClient(config));
+    await writeJson(entry.output_path, { ...result, corpus_hash: corpusHash(request, skill.versionHash, result) }, 'wx');
   });
 
-  if (entries.some((entry) => !entry)) {
-    throw new Error('Corpus run completed without producing all result entries');
-  }
+  return jobs.map(job => job.entry);
+}
 
+export async function runCorpus(options: CorpusRunOptions): Promise<CorpusRunReport> {
+  const manifest = parseCorpusManifest(await readBoundedFile(options.corpus));
   const report: CorpusRunReport = {
     corpus: options.corpus,
     output_dir: options.outputDir,
@@ -296,7 +329,7 @@ export async function runCorpus(options: CorpusRunOptions): Promise<CorpusRunRep
     trials: options.trials,
     concurrency: options.concurrency,
     ...(options.runner ? { runner: options.runner } : {}),
-    skills: entries as CorpusRunEntry[]
+    skills: await runEntries(manifest, options)
   };
   await writeJson(path.join(options.outputDir, 'summary.json'), report);
   return report;

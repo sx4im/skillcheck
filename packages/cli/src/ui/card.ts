@@ -84,8 +84,8 @@ function resultHeaderLines(width: number, result: EvalResult, outputPath?: strin
       "Note: this skill's instructions reference script or file execution, results may not reflect real-world performance.", paint.warn);
   }
   if (score.low_sample ?? result.low_sample) {
-    note(compact ? 'Small sample. Test more tasks.' :
-      `Small sample (under ${LOW_SAMPLE_TASK_THRESHOLD} tasks). Verdicts can be\nwrong more often than the 95% interval suggests.`, paint.warn);
+    note(compact ? 'Small sample. Vary the prompts.' :
+      `Small sample (under ${LOW_SAMPLE_TASK_THRESHOLD} distinct prompts). Verdicts can be\nwrong more often than the 95% interval suggests.`, paint.warn);
   }
   if (!short) edge('mid');
   field(compact ? 'With' : 'With skill', formatPercent(score.with_skill_pass), 'passed');

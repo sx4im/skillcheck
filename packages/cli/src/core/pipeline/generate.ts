@@ -3,6 +3,7 @@ import { createPromptBoundary } from './prompt-boundary.js';
 import type { LlmClient } from '../../providers/types.js';
 import type { JsonCache } from './cache.js';
 import { seededShuffle } from './hash.js';
+import { distinctPromptTasks } from './sample.js';
 import type { GeneratedTask, TaskDifficulty } from '../types.js';
 
 export interface TaskGenerationInput {
@@ -88,7 +89,7 @@ export async function generateTasks(
     );
 
     try {
-      const generated = validateTasks(JSON.parse(response.content) as unknown, generatedCount);
+      const generated = distinctPromptTasks(validateTasks(JSON.parse(response.content) as unknown, generatedCount));
       const selected = seededShuffle(generated, `${input.domain}:${config.generatorModel}`).slice(0, input.count).map((task, index) => ({
         ...task,
         id: `t${String(index + 1).padStart(3, '0')}`

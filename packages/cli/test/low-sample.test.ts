@@ -89,6 +89,23 @@ describe('small sample honesty', () => {
     expect(result.low_sample).toBe(true);
   });
 
+  it('preserves repeated suite rows but counts distinct prompts in the selected prefix', async () => {
+    const taskSuite = path.join(workDir, 'suite.json');
+    const prompts = ['One', 'Two', 'Three', 'Four', '  Four ', 'Five'];
+    await writeFile(taskSuite, JSON.stringify(prompts.map(prompt => ({ prompt, criterion: 'Test' }))));
+    const onWarning = vi.fn();
+    const result = await evalSkill({
+      inputPath: path.join(workDir, 'SKILL.md'), mode: 'forced', taskSuite,
+      tasks: 5, tasksExplicit: true, trials: 1, saveArtifacts: false, onWarning
+    });
+
+    expect(result.config.tasks).toBe(5);
+    expect(result.tasks.map(task => task.prompt)).toEqual(prompts.slice(0, 5));
+    expect(result.result.low_sample).toBe(true);
+    expect(result.low_sample).toBe(true);
+    expect(onWarning).toHaveBeenCalledWith(expect.stringContaining('4 distinct prompts'));
+  });
+
   it('flags low_sample: false for Thorough profile (5 tasks >= 5)', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
@@ -130,7 +147,7 @@ describe('small sample honesty', () => {
     });
 
     const card = formatResultCard(lowSampleResult);
-    expect(card).toMatch(/under 5 tasks/i);
+    expect(card).toMatch(/under 5 distinct prompts/i);
     expect(card).toMatch(/wrong more often than the 95% interval suggests/i);
   });
 

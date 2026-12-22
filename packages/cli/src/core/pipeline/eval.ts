@@ -1,15 +1,17 @@
-import type { LlmClient } from '../../providers/types.js';
+import type { LlmClient, ProviderType } from '../../providers/types.js';
 import { JsonCache } from './cache.js';
 import { generateTasks } from './generate.js';
 import { loadTaskSuite } from './suite.js';
 import { hashJson, writeJson } from './hash.js';
 import { gradeOutputs } from './grade.js';
 import { runTrials, trialJobs } from './run.js';
+import { distinctPromptTasks, LOW_SAMPLE_TASK_THRESHOLD } from './sample.js';
 import { scorePairedObservations, pairedObservations, satisfactionFromEffect, type ScoreSummary } from './score.js';
 import { checkpointPath, clearCheckpoint, loadCheckpoint, saveCheckpoint } from './checkpoint.js';
 import type { GeneratedTask, GradedOutput, NormalizedSkill, ProgressReporter, SkillFormat, TaskBreakdown, TaskDifficulty, TrialOutput } from '../types.js';
 
 export { parseTaskSuite, selectSuiteTasks } from './suite.js';
+export { LOW_SAMPLE_TASK_THRESHOLD };
 
 export interface EvalOptions {
   inputPath: string;
@@ -116,9 +118,6 @@ function buildExplain(tasks: GeneratedTask[], graded: GradedOutput[]): { tasks: 
   };
 }
 
-// Threshold for small-sample honesty (fewer than 5 tasks produces elevated false-verdict rates when effects vary).
-export const LOW_SAMPLE_TASK_THRESHOLD = 5;
-
 // The published result JSON shape. Typed so every consumer (matrix, the card,
 // verify, the leaderboard) reads the same contract instead of re-guessing it.
 export interface EvalResult {
@@ -185,6 +184,9 @@ export function summarizeScore(score: ScoreSummary, tokenOverhead: number, lowSa
 }
 
 export interface PipelineModels {
+  // The Claude Code benchmark supplies a custom client without a provider URL.
+  provider?: ProviderType;
+  baseUrl?: string;
   generatorModel: string;
   runnerModel: string;
   graderModel: string;
@@ -193,9 +195,12 @@ export interface PipelineModels {
 export async function evaluateSkill(
   options: EvalOptions, skill: NormalizedSkill, config: PipelineModels, client: LlmClient
 ): Promise<EvalResult> {
-  // Fresh by default: a disabled cache neither reads nor writes, so repeating the
-  // same skill at the same effort always re-runs from scratch and leaves no files.
-  const cache = options.useCache ? new JsonCache() : JsonCache.disabled();
+  // Two servers may advertise the same model alias. Bind all reuse to the
+  // resolved endpoint without storing the URL or including credentials.
+  const endpointHash = config.provider && config.baseUrl
+    ? hashJson({ provider: config.provider, baseUrl: config.baseUrl })
+    : undefined;
+  const cache = options.useCache && endpointHash ? JsonCache.forEndpoint(endpointHash) : JsonCache.disabled();
 
   const onProgress = options.onProgress;
   onProgress?.({ phase: 'generating' });
@@ -209,7 +214,12 @@ export async function evaluateSkill(
   const generation = { domain: skill.domain, count: options.tasks, difficulty: effectiveDifficulty };
   const generationHash = options.taskSuite ? undefined : hashJson(generation);
   const saved = options.resume ? await loadCheckpoint(cpFile) : null;
+  const sameEndpoint = endpointHash !== undefined && saved?.endpointHash === endpointHash;
+  if (saved && !sameEndpoint) {
+    options.onWarning?.('[skillcheck] warning: checkpoint provider endpoint is missing or has changed. Starting fresh with the current provider.');
+  }
   const compatible = saved &&
+    sameEndpoint &&
     saved.skillHash === skill.versionHash &&
     saved.trials === options.trials &&
     saved.difficulty === effectiveDifficulty &&
@@ -241,11 +251,13 @@ export async function evaluateSkill(
 
   const doneKeys = new Set(byKey.keys());
 
-  // Flush atomically after every trial so a crash, SIGKILL, or rate-limit
-  // mid-run loses nothing — the next --resume run picks up where this one
-  // stopped instead of re-billing completed trials.
+  // Concurrent completions can share one snapshot until its write starts.
+  // Each worker still awaits a snapshot containing its own trial.
   let pendingSave = Promise.resolve();
+  let queued = false;
+  let warned = false;
   const saveLatest = (): Promise<void> => {
+    queued = false;
     const orderedSoFar = canonicalJobs
       .map((j) => byKey.get(trialKey(j.task.id, j.trial, j.arm)))
       .filter((o): o is TrialOutput => Boolean(o));
@@ -253,6 +265,7 @@ export async function evaluateSkill(
       cpFile,
       {
         skillHash: skill.versionHash,
+        endpointHash,
         taskSuiteHash,
         generationHash,
         trials: options.trials,
@@ -264,23 +277,24 @@ export async function evaluateSkill(
         completedOutputs: orderedSoFar,
         updatedAt: new Date().toISOString()
       }
-    ).catch(() => {});
-  };
-
-  // Rename order must match snapshot order when runner workers finish together.
-  const flushCheckpoint = () => {
-    pendingSave = pendingSave.then(saveLatest);
-    return pendingSave;
+    ).catch(() => {
+      if (warned) return;
+      warned = true;
+      options.onWarning?.('[skillcheck] Could not save a checkpoint. Check disk space and write access. Using --resume may repeat paid requests.');
+    });
   };
 
   await runTrials(skill, tasks, options.trials, config, client, cache, onProgress, options.concurrency, {
     skip: (job) => doneKeys.has(trialKey(job.task.id, job.trial, job.arm)),
-    onTrialComplete: async (output) => {
+    onTrialComplete: (output) => {
       byKey.set(trialKey(output.taskId, output.trial, output.arm), output);
-      await flushCheckpoint();
+      if (!queued) {
+        queued = true;
+        pendingSave = pendingSave.then(saveLatest);
+      }
+      return pendingSave;
     }
   });
-  await flushCheckpoint();
 
   const orderedOutputs = canonicalJobs
     .map((j) => byKey.get(trialKey(j.task.id, j.trial, j.arm)))
@@ -295,10 +309,11 @@ export async function evaluateSkill(
   const noSkillTokens = graded.filter((item) => item.arm === 'no_skill').map((item) => item.promptTokens);
   const tokenOverhead = Math.max(0, Math.round(mean(withSkillTokens) - mean(noSkillTokens)));
   const runDate = new Date().toISOString().slice(0, 10);
-  const isLowSample = tasks.length < LOW_SAMPLE_TASK_THRESHOLD;
+  const distinct = distinctPromptTasks(tasks).length;
+  const isLowSample = distinct < LOW_SAMPLE_TASK_THRESHOLD;
   if (isLowSample) {
     options.onWarning?.(
-      `[skillcheck] warning: few tasks evaluated (${tasks.length} tasks < ${LOW_SAMPLE_TASK_THRESHOLD}). When task difficulty or effect varies across a domain, verdicts can be wrong more often than the 95% interval suggests.`
+      `[skillcheck] warning: few tasks evaluated (${distinct} distinct prompt${distinct === 1 ? '' : 's'} < ${LOW_SAMPLE_TASK_THRESHOLD}). When task difficulty or effect varies across a domain, verdicts can be wrong more often than the 95% interval suggests.`
     );
   }
 

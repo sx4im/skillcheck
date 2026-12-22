@@ -37,21 +37,11 @@ export async function runOne(
   const messages = instructions === undefined
     ? messagesForArm(skill, task, arm === 'with_skill')
     : runnerMessages(instructions, task.prompt);
-  // `trial` MUST be part of the cache key. Without it, every trial for the same
-  // (skill, task, arm) produces identical `messages` and therefore the same key,
-  // so trials 2..K silently read trial 1's cached output. That collapses K
-  // independent stochastic samples (temperature 0.7) into one replicated K times
-  // and makes the paired-bootstrap CI ~sqrt(K) too narrow (pseudo-replication).
-  // Reasoning is disabled (enable_thinking:false), so output is direct. 2048 is a
-  // generous cap for a full answer; it is part of the cache key, so changing it
-  // invalidates answers captured under the old budget.
-  const response = await cache.getOrSet('runner', { model: config.runnerModel, temperature: 0.7, maxTokens: 2048, promptVersion: 1, trial, messages }, () =>
-    client.complete({
-      model: config.runnerModel,
-      messages,
-      temperature: 0.7,
-      maxTokens: 2048
-    })
+  // Repeated prompts, empty controls and multiple trials can have identical
+  // messages. Replaying a different row's answer would inflate the sample.
+  const request = { model: config.runnerModel, messages, temperature: 0.7, maxTokens: 2048 };
+  const response = await cache.getOrSet(
+    'runner', { ...request, promptVersion: 1, taskId: task.id, trial, arm }, () => client.complete(request)
   );
   const transcriptHash = `sha256:${hashJson({ taskId: task.id, trial, arm, messages, output: response.content })}`;
 

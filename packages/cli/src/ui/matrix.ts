@@ -8,7 +8,7 @@ export function formatMatrix(entries: MatrixEntry[], tasks: number, trials: numb
     paint.bold('SkillCheck matrix'),
     ...wrapText(`${tasks} shared tasks × ${trials} trials per model and arm`, width)
   ];
-  if (lowSample) lines.push(...wrapText('Small sample. Test more tasks before deciding.', width).map(paint.warn));
+  if (lowSample) lines.push(...wrapText('Small sample. Test more distinct prompts before deciding.', width).map(paint.warn));
   const nameWidth = width - 51;
   const wide = nameWidth >= 18;
   if (wide) lines.push('', paint.dim('Model'.padEnd(nameWidth) + '  Verdict    Effect       95% interval        Score'));

@@ -6,6 +6,8 @@ import type { GeneratedTask, TaskDifficulty, TrialOutput } from '../types.js';
 
 export interface CheckpointData {
   skillHash: string;
+  /** Older checkpoints without endpoint identity cannot safely replay trials. */
+  endpointHash?: string;
   taskSuiteHash: string;
   generationHash?: string;
   trials: number;

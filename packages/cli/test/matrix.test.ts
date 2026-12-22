@@ -65,13 +65,15 @@ describe('matrix comparisons', () => {
     }
   });
 
-  it('loads one custom suite and never calls the generator', async () => {
+  it('loads every custom row, flags repeated prompts and never calls the generator', async () => {
     const file = path.join(dir, 'suite.json');
-    await writeFile(file, JSON.stringify([{ prompt: 'HURT', criterion: 'test' }]));
+    await writeFile(file, JSON.stringify(Array.from({ length: 5 }, () => ({ prompt: 'HURT', criterion: 'test' }))));
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     await main([...argv, '--models=one,two', '--task-suite', file]);
     expect(ShiftingGeneratorClient.generateCalls).toBe(0);
-    expect(JSON.parse(log.mock.calls[0]![0]).matrix).toMatchObject([{ effectPp: -100 }, { effectPp: -100 }]);
+    expect(JSON.parse(log.mock.calls[0]![0])).toMatchObject({
+      matrix: [{ effectPp: -100 }, { effectPp: -100 }], tasks: 5, low_sample: true
+    });
   });
 
   it.each([[], ['--models', ','], ['--models', 'one,one']])('rejects a missing or invalid runner list before billing (%j)', async (...args) => {

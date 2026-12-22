@@ -1,7 +1,8 @@
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { demoResult } from '../src/demo.js';
 import { buildRotReport, runRot } from '../src/rot.js';
 
 type Verdict = 'helps' | 'placebo' | 'harms';
@@ -18,6 +19,7 @@ function storedResult(name: string, commit: string, verdict: Verdict, runDate: s
 async function writeResults(files: Record<string, unknown>): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), 'skillcheck-rot-'));
   for (const [name, value] of Object.entries(files)) {
+    await mkdir(path.dirname(path.join(dir, name)), { recursive: true });
     await writeFile(path.join(dir, name), JSON.stringify(value));
   }
   return dir;
@@ -51,6 +53,32 @@ describe('rot status classification', () => {
     const skill = report.skills[0]!;
     expect(skill.status).toBe('rot');
     expect(skill.changed_from?.verdict).toBe('helps');
+  });
+
+  it('orders same-day reruns after the baseline and by their UTC run times', async () => {
+    const date = '2026-12-22';
+    const dir = await writeResults({
+      'test-corpus-demo.json': storedResult('Demo', 'c4', 'helps', date),
+      'rot-runs/2026-12-22T10-00-00-000Z-env-runner/test-corpus-demo.json': storedResult('Demo', 'c4', 'placebo', date, 1),
+      'rot-runs/2026-12-22T09-00-00-000Z-env-runner/test-corpus-demo.json': storedResult('Demo', 'c4', 'harms', date, -25)
+    });
+    const report = await buildRotReport(dir);
+    expect(report.summary.rot).toBe(1);
+    const skill = report.skills[0]!;
+    expect(skill.history.map(item => item.verdict)).toEqual(['helps', 'harms', 'placebo']);
+    expect(skill.latest.run_date).toBe(date);
+    expect(skill.changed_from?.file_path).toBe('test-corpus-demo.json');
+  });
+
+  it('ignores demo hashes and explicit simulations in measured history', async () => {
+    const dir = await writeResults({
+      'demo.json': demoResult(),
+      'measured.json': storedResult('Demo', 'c4', 'helps', '2026-12-21'),
+      'simulation.json': { ...storedResult('Demo', 'c4', 'harms', '2026-12-22', -10), simulated: true }
+    });
+    const report = await buildRotReport(dir);
+    expect(report.summary).toEqual({ skills: 1, new: 1, stable: 0, rot: 0 });
+    expect(report.skills[0]!.latest.file_path).toBe('measured.json');
   });
 
   it('runRot writes the report to the requested output path', async () => {

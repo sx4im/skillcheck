@@ -10,12 +10,7 @@ Use `check` to measure the effect of including the instructions. Use `route` to 
 
 ## Skill Normalization
 
-Supported input formats:
-
-- `SKILL.md`
-- `AGENTS.md`
-- `.cursorrules`
-- `CLAUDE.md` for the accessible `awesome-claude-md` seed corpus
+SkillCheck reads Markdown files such as `SKILL.md`, `AGENTS.md` and `CLAUDE.md`, Cursor rules in `.mdc` files and legacy `.cursorrules` files. You can also pass a folder containing a supported file.
 
 Each skill is normalized into:
 
@@ -31,7 +26,9 @@ The task generator receives only the normalized `domain`. It never receives the 
 
 Headings are used as the declared domain when front matter is absent. However, a heading that is itself an instruction (e.g. `# Always write concise commit messages`) leaks into task generation, causing generated tasks to test that exact rule. Use `--domain "<neutral topic>"` for a blind run with an unprompted task generator.
 
-The generator requests twice the target count. SkillCheck shuffles the returned candidates with a seed derived from the domain and generator model, then takes up to the target count. A new generation can produce different candidates with the same seed. Supply `--task-suite` to keep prompts and criteria fixed. A `matrix` run shares one suite and grader across runners.
+The generator requests twice the target count. For each distinct prompt, SkillCheck keeps the first candidate. It ignores leading and trailing whitespace when comparing prompts. It shuffles the candidates with a seed derived from the domain and generator model, then takes up to the target count. If there are too few distinct prompts, it retries up to twice and accepts a nonempty final batch. A new generation can produce different candidates with the same seed.
+
+Supply `--task-suite` to keep prompts and criteria fixed. Every selected row runs, including repeated prompts with different rubrics. Each row receives equal weight in the score, so repeated prompts can give one input more influence. A `matrix` run shares one suite and grader across runners.
 
 Generated tasks ask for a text answer and include any input fixtures they need.
 The runner has no filesystem, tools, or network access. Use a task suite
@@ -112,7 +109,7 @@ Results also report token overhead and the observed effect per 1,000 extra promp
 
 ## Calibration
 
-Several trials can share the same task-specific effect. Resampling individual pairs can underestimate uncertainty across new tasks. SkillCheck flags runs with fewer than five tasks using `low_sample: true`. Five tasks can still be too few to represent a domain.
+Several trials can share the same task-specific effect. Resampling individual pairs can underestimate uncertainty across new tasks. SkillCheck flags runs with fewer than five distinct prompts using `low_sample: true`. It compares the selected prompts after trimming whitespace at both ends. Five distinct prompts can still be too few to represent a domain.
 
 ### Simulated false verdict rates under a true null
 
@@ -152,6 +149,8 @@ Even when every task has the same expected effect, the Standard profile gives a 
 
 ## Reproducibility
 
+`check` runs fresh by default. Use `--resume` with the same inputs, provider endpoint and model IDs to reuse completed trials from an interrupted run. If the endpoint changed or an older checkpoint lacks endpoint information, SkillCheck warns and starts fresh. Concurrent trials can share an atomic checkpoint write. If a write fails, the check continues and warns that a later resume may repeat paid requests.
+
 A live check saved with `--output` records the following information.
 
 - skill source
@@ -170,7 +169,11 @@ A live check saved with `--output` records the following information.
 
 The SVG links through Markdown to a short summary with the verification date, input hashes and both effects. The maintainer controls these files. Anyone can copy an SVG, and model aliases can change over time. Repeating a fixed suite tests repeatability on those inputs. It cannot establish generalization to unseen tasks, independent certification, or safety.
 
-## Rot Detection
+## Corpus runs and rot detection
+
+`corpus run` caches model requests by provider and base URL. A change of API key alone does not invalidate the cache. Each completed result includes a `corpus_hash` that binds its contents to the skill version, source, ID, requested task and trial counts, provider endpoint and models. SkillCheck checks existing files before starting new model calls. It skips matching results and stops on a conflict, an invalid report or a file from an older version without this field. Choose another `--results` directory to keep the original results.
+
+`rot` reads saved results offline by default. It ignores demo reports and uses the timestamp in each rerun filename to order observations from the same day. With `--corpus`, it runs the generator, runner and grader again without reading cached answers. A changed verdict can reflect new tasks, grading variation or sampling noise. To investigate a model change, use `matrix --task-suite` with a fixed set of prompts and criteria.
 
 Rot detection groups result history by normalized skill name, instruction hash and difficulty. A skill is flagged as rot only when a previous result was `helps` and the latest result is `placebo` or `harms`.
 

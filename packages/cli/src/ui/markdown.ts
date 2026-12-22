@@ -30,7 +30,7 @@ export function formatMarkdownReport(result: EvalResult): string {
 
   if (outcome.low_sample ?? result.low_sample) {
     lines.push(
-      `> :warning: **Small sample:** Evaluated on fewer than ${LOW_SAMPLE_TASK_THRESHOLD} tasks (${config.tasks} tasks). When task difficulty or effect varies across a domain, verdicts can be wrong more often than the 95% interval suggests.`,
+      `> :warning: **Small sample:** This run used fewer than ${LOW_SAMPLE_TASK_THRESHOLD} distinct prompts. When task difficulty or effect varies across a domain, verdicts can be wrong more often than the 95% interval suggests.`,
       ''
     );
   }

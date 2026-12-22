@@ -1,7 +1,7 @@
 import { JsonCache } from '../core/pipeline/cache.js';
-import { LOW_SAMPLE_TASK_THRESHOLD } from '../core/pipeline/eval.js';
 import { generateTasks } from '../core/pipeline/generate.js';
 import { measureSuite } from '../core/pipeline/measure.js';
+import { distinctPromptTasks, LOW_SAMPLE_TASK_THRESHOLD } from '../core/pipeline/sample.js';
 import { satisfactionFromEffect, type ScoreSummary } from '../core/pipeline/score.js';
 import { loadTaskSuite } from '../core/pipeline/suite.js';
 import { singleLine, stringifySafe } from '../core/security/output.js';
@@ -86,7 +86,7 @@ export async function runMatrix(options: MatrixOptions): Promise<void> {
       score: satisfactionFromEffect(score.meanEffectPp)
     });
   }
-  const lowSample = tasks.length < LOW_SAMPLE_TASK_THRESHOLD;
+  const lowSample = distinctPromptTasks(tasks).length < LOW_SAMPLE_TASK_THRESHOLD;
   if (options.json) {
     console.log(stringifySafe({ matrix, tasks: tasks.length, trials: options.trials, low_sample: lowSample }));
   } else {

@@ -54,6 +54,22 @@ describe('generateTasks', () => {
     expect(tasks).toHaveLength(1); // then settled for what it got
   });
 
+  it('retries duplicate prompts and samples the first rubric for each distinct prompt', async () => {
+    let calls = 0;
+    const client: LlmClient = {
+      async complete() {
+        const tasks = [{ prompt: 'First', criterion: 'original' }, { prompt: '  First ', criterion: 'duplicate' }];
+        if (++calls > 1) tasks.push({ prompt: 'Second', criterion: 'second' });
+        return { content: JSON.stringify(tasks), model: 'generator' };
+      }
+    };
+
+    const tasks = await generateTasks({ domain: 'testing', count: 2 }, testProviderConfig, client, JsonCache.disabled());
+    expect(calls).toBe(2);
+    expect(tasks.map(task => task.criterion).sort()).toEqual(['original', 'second']);
+    expect(tasks.map(task => task.id)).toEqual(['t001', 't002']);
+  });
+
   it('adds hard-difficulty guidance to the generator prompt', async () => {
     const cacheDir = await mkdtemp(path.join(tmpdir(), 'skillcheck-generate-cache-'));
     let userPrompt = '';

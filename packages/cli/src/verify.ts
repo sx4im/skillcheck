@@ -6,8 +6,9 @@ import { findWorkspaceRoot } from './discovery.js';
 import { isInside, readBoundedFile } from './core/normalize/files.js';
 import { createLlmClient } from './providers/providers.js';
 import { measureSuite } from './core/pipeline/measure.js';
+import { distinctPromptTasks, LOW_SAMPLE_TASK_THRESHOLD } from './core/pipeline/sample.js';
 import { loadProviderConfig } from './env.js';
-import { LOW_SAMPLE_TASK_THRESHOLD, parseTaskSuite } from './eval.js';
+import { parseTaskSuite } from './eval.js';
 import { hashJson } from './hash.js';
 import { normalizeSkill } from './normalize.js';
 import { writeBadge, type VerificationBadge } from './ui/verified.js';
@@ -70,7 +71,7 @@ function prepareBadge(file: string, saved: ReturnType<typeof parsePublishedResul
   if (typeof skillHash !== 'string' || !skillHash || !tasks || config.tasks !== tasks.length || config.mode !== 'forced') {
     throw new ValidationError('A badge needs a complete check with the original skill hash and task definitions.');
   }
-  if (lowSample || new Set(tasks.map(task => task.prompt.trim())).size < LOW_SAMPLE_TASK_THRESHOLD) {
+  if (lowSample || distinctPromptTasks(tasks).length < LOW_SAMPLE_TASK_THRESHOLD) {
     throw new ValidationError(`A badge requires at least ${LOW_SAMPLE_TASK_THRESHOLD} distinct task prompts.`);
   }
   if (result.verdict !== 'helps' || ci[0] <= 0 || effect === undefined || effect < ci[0] || effect > ci[1]) {

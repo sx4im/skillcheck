@@ -13,9 +13,9 @@ export function hashJson(value: unknown): string {
 
 export { slugify } from '../results.js';
 
-export async function writeJson(filePath: string, value: unknown): Promise<void> {
+export async function writeJson(filePath: string, value: unknown, flag: 'w' | 'wx' = 'w'): Promise<void> {
   await mkdir(path.dirname(filePath), { recursive: true });
-  await writeFile(filePath, stringifySafe(value) + '\n', { mode: 0o600 });
+  await writeFile(filePath, stringifySafe(value) + '\n', { mode: 0o600, flag });
 }
 
 /**

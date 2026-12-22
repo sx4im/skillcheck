@@ -75,9 +75,11 @@ function isVerdict(value: unknown): value is Verdict {
 }
 
 function asStoredResult(value: unknown): StoredResult | undefined {
-  const candidate = value as Partial<StoredResult>;
+  const candidate = value as Partial<StoredResult> & { simulated?: unknown };
   if (
     !candidate?.skill?.name ||
+    candidate.simulated === true ||
+    candidate.skill.commit_hash === 'simulated' ||
     !candidate.skill.source ||
     !candidate.skill.format ||
     !candidate.skill.commit_hash ||
@@ -113,9 +115,16 @@ async function readStoredResults(resultsDir: string): Promise<Array<{ file: stri
   return results;
 }
 
+// Reports store only the UTC day. On ties, put the original result before
+// timestamped rot reruns, regardless of how the corpus filename sorts.
+function rerunTime(file: string): string {
+  return file.match(/(?:^|[\\/])rot-runs[\\/](\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z)-/)?.[1] ?? '';
+}
+
 function compareHistory(a: RotHistoryEntry, b: RotHistoryEntry): number {
-  const dateDelta = Date.parse(a.run_date) - Date.parse(b.run_date);
-  return dateDelta === 0 ? a.file_path.localeCompare(b.file_path) : dateDelta;
+  return Date.parse(a.run_date) - Date.parse(b.run_date)
+    || rerunTime(a.file_path).localeCompare(rerunTime(b.file_path))
+    || a.file_path.localeCompare(b.file_path);
 }
 
 function historyEntry(resultsDir: string, file: string, result: StoredResult): RotHistoryEntry {
@@ -193,6 +202,9 @@ async function rerunCorpus(options: RotOptions): Promise<void> {
     tasks: options.tasks,
     trials: options.trials,
     concurrency: 2,
+    // A model alias may change underneath us. Replaying previous answers
+    // would hide the very regression this run is intended to detect.
+    useCache: false,
     runner: options.model
   });
 }

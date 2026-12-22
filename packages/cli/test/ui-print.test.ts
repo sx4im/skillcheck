@@ -264,7 +264,7 @@ describe('formatMarkdownReport', () => {
 
     expect(report).toContain('## :white_check_mark: HELPS');
     expect(report).toContain('> :warning: **Small sample:**');
-    expect(report).toMatch(/fewer than 5 tasks/i);
+    expect(report).toMatch(/fewer than 5 distinct prompts/i);
     expect(report).toMatch(/wrong more often than the 95% interval suggests/i);
   });
 

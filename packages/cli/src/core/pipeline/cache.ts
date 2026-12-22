@@ -2,11 +2,17 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { hashJson } from './hash.js';
 
+const CACHE_DIR = '.cache/skillcheck';
+
 export class JsonCache {
   constructor(
-    private readonly rootDir = '.cache/skillcheck',
+    private readonly rootDir = CACHE_DIR,
     private readonly enabled = true
   ) {}
+
+  static forEndpoint(endpointHash: string): JsonCache {
+    return new JsonCache(path.join(CACHE_DIR, endpointHash));
+  }
 
   /**
    * A cache that never reads or writes: every `getOrSet` calls its factory.

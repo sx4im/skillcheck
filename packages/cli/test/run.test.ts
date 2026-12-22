@@ -1,7 +1,7 @@
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { JsonCache } from '../src/cache.js';
 import { runTrials } from '../src/run.js';
 import type { GeneratedTask, NormalizedSkill, ProgressUpdate } from '../src/types.js';
@@ -52,6 +52,18 @@ describe('runTrials trial independence', () => {
 
     const noSkillOutputs = outputs.filter((output) => output.arm === 'no_skill').map((output) => output.output);
     expect(new Set(noSkillOutputs).size).toBe(3);
+  });
+
+  it('keeps task rows and arms independent even when their runner messages are identical', async ({ onTestFinished }) => {
+    const cacheDir = await mkdtemp(path.join(tmpdir(), 'skillcheck-repeated-'));
+    onTestFinished(() => rm(cacheDir, { recursive: true, force: true }));
+    const cache = new JsonCache(cacheDir);
+    const client = new FakeOpenAiCompatClient(testProviderConfig);
+    const requests = vi.spyOn(client, 'complete');
+    const repeated = [tasks[0]!, { ...tasks[0]!, id: 't002' }];
+    // A single worker makes the first response available before the next lookup.
+    await runTrials({ ...skill, instructions: '' }, repeated, 1, testProviderConfig, client, cache, undefined, 1);
+    expect(requests).toHaveBeenCalledTimes(4);
   });
 
   it('serves a repeated trial from cache on a warm run', async () => {
