@@ -39,6 +39,12 @@ function taskDetails(tasks, explanations) {
   });
 }
 
+function isTaskSuite(data) {
+  return Array.isArray(data) && data.length > 0
+    && data.every(item => item && typeof item === 'object' && !Array.isArray(item)
+      && text(item.id) && text(item.prompt) && text(item.criterion));
+}
+
 /** @returns {Report} */
 export function parseReport(source) {
   let data;
@@ -46,6 +52,9 @@ export function parseReport(source) {
     data = JSON.parse(source);
   } catch {
     throw new Error('Invalid JSON. Choose a saved SkillCheck report.');
+  }
+  if (isTaskSuite(data)) {
+    throw new Error('This file contains a task suite. Open the report saved by --output, such as result.json.');
   }
   const { skill, config, result, tasks } = data ?? {};
   if (!text(skill?.name) || !text(skill.domain) || !text(config?.runner_model)

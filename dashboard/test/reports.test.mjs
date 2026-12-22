@@ -140,6 +140,17 @@ test('names an empty report and suggests a new export without reading it', async
   assert.deepEqual(errors, ['empty.json — The report is empty. Export it again and retry.']);
 });
 
+test('explains what to open when a task suite JSON is selected instead of a report', async () => {
+  const suite = await readFile(new URL('../guides/test-skill-md/tasks.json', import.meta.url), 'utf8');
+  const { loaded, errors } = await readReports([
+    new File([suite], 'renamed-input.json'),
+    new File([JSON.stringify(localReport())], 'demo.json')
+  ]);
+  assert.equal(loaded.length, 1);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /^renamed-input\.json — This file contains a task suite\. Open the report saved by --output, such as result\.json\.$/);
+});
+
 test('finds skills, domains and models without changing the source array', () => {
   assert.deepEqual(searchReports(benchmarks, 'React best practices'), [benchmarks[1]]);
   assert.deepEqual(searchReports(benchmarks, 'test-driven development'), [benchmarks[2]]);
