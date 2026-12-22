@@ -88,7 +88,7 @@
     "@types/node": "^22.10.2",
     "@types/react": "^19.2.16",
     "@types/react-dom": "^19.2.3",
-    "@vitest/coverage-v8": "^4.1.12",
+    "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^9.39.4",
     "next": "^16.4.6",
     "react": "^19.2.7",
